@@ -101,8 +101,13 @@ function doGet(e) {
       function safeRead(fn, fallback) {
         try { return fn(); } catch (e) { return fallback !== undefined ? fallback : { error: e.toString() }; }
       }
+      // Medición: cada sección deja su línea "[carga] ..." desde getCached;
+      // acá se suman Monday y el total. Se ve en Ejecuciones → doGet.
+      const tCarga = Date.now();
       const flotaInfo = safeRead(function() { return getCached('flota', readFlota, CACHE_DURATION_SECONDS); }, { flota: [], jefePorMovil: {}, jefePorNombre: {}, kams: [] });
+      const tMonday = Date.now();
       const mondayBundle = safeRead(function() { return readMondayParallelBundle_(); }, { mondaySupervisiones: {}, mondayPlanes: { planes: [], colEstadoId: null } });
+      console.log('[carga] monday: ' + (Date.now() - tMonday) + ' ms');
 
       result = {
         unificador: safeRead(function() { return getCached('unificador_' + fechaSuffix, function() { return readUnificador(flotaInfo, fechaParam); }, CACHE_DURATION_SECONDS); }, null),
@@ -119,6 +124,7 @@ function doGet(e) {
         fechaConsultada: fechaParam || formatDateISO(new Date()),
         lastUpdated: new Date().toISOString()
       };
+      console.log('[carga] TOTAL datos: ' + (Date.now() - tCarga) + ' ms');
       }
 
     } else if (source === 'tab_operacion') {
@@ -348,7 +354,7 @@ function doGet(e) {
         if (!planKey || !newVal) {
           result = { error: 'missing_params' };
         } else {
-          PropertiesService.getScriptProperties().setProperty(MONDAY_PLAN_ESTADO_PFX_ + planKey, newVal);
+          setEstadoLocal_(planKey, newVal);
           result = { ok: true };
         }
       }
@@ -558,7 +564,7 @@ function actualizarFlotaMes(params) {
   const sheet = ss.getSheets()[0];
   const col = FLOTA_PANEL_COL_.mesInicio + mesIdx + 1; // 1-based para getRange
   sheet.getRange(fila, col).setValue(valor);
-  CacheService.getScriptCache().remove('os_v18_flota_panel');
+  CacheService.getScriptCache().remove('os_v20_flota_panel');
   return { ok: true, fila: fila, mes: mes, valor: valor };
 }
 
@@ -663,7 +669,7 @@ function actualizarFlotaPotencial(params) {
   if (colIdx == null) return { error: 'columna_no_encontrada' };
 
   header.sheet.getRange(fila, colIdx + 1).setValue(valor);
-  CacheService.getScriptCache().remove('os_v18_flota_potenciales');
+  CacheService.getScriptCache().remove('os_v20_flota_potenciales');
   return { ok: true, fila: fila, campo: campo, valor: valor };
 }
 
@@ -695,7 +701,7 @@ function agregarFlotaPotencial(params) {
   if (hayQuePushear) header.sheet.insertRowBefore(filaSheet);
   header.sheet.getRange(filaSheet, colMap.nombre + 1).setValue(nombre);
 
-  CacheService.getScriptCache().remove('os_v18_flota_potenciales');
+  CacheService.getScriptCache().remove('os_v20_flota_potenciales');
   return { ok: true, fila: filaSheet, nombre: nombre };
 }
 
@@ -719,7 +725,7 @@ function eliminarFlotaPotencial(params) {
   if (nombreEsperado && nombreCelda !== nombreEsperado) return { error: 'fila_no_coincide' };
 
   header.sheet.deleteRow(fila);
-  CacheService.getScriptCache().remove('os_v18_flota_potenciales');
+  CacheService.getScriptCache().remove('os_v20_flota_potenciales');
   return { ok: true };
 }
 
@@ -1262,12 +1268,23 @@ function updatePlanEstadoLocalGas(params) {
   var planKey = String((params && params.planKey) || '');
   var value   = String((params && params.value)   || '');
   if (!planKey || !value) return { error: 'missing_params' };
-  PropertiesService.getScriptProperties().setProperty(MONDAY_PLAN_ESTADO_PFX_ + planKey, value);
+  setEstadoLocal_(planKey, value);
   return { ok: true };
 }
 
+// Antes hacía un getProperty() por cada plan: con cientos de planes eran
+// cientos de llamadas a PropertiesService en CADA carga del dashboard (y en
+// revisarYNotificarPlanesNuevos / refrescarCacheMonday), aunque Monday
+// estuviera en caché. Ahora se leen todas las propiedades una sola vez por
+// ejecución con getProperties() y se buscan en memoria.
+var estadosLocalesCache_ = null;
 function getEstadoLocal_(planKey) {
-  return PropertiesService.getScriptProperties().getProperty(MONDAY_PLAN_ESTADO_PFX_ + planKey) || '';
+  if (!estadosLocalesCache_) estadosLocalesCache_ = PropertiesService.getScriptProperties().getProperties();
+  return estadosLocalesCache_[MONDAY_PLAN_ESTADO_PFX_ + planKey] || '';
+}
+function setEstadoLocal_(planKey, value) {
+  PropertiesService.getScriptProperties().setProperty(MONDAY_PLAN_ESTADO_PFX_ + planKey, value);
+  if (estadosLocalesCache_) estadosLocalesCache_[MONDAY_PLAN_ESTADO_PFX_ + planKey] = value;
 }
 
 // ── Helper compartido: fetch Monday board ────────────────────────────────────
@@ -1604,20 +1621,24 @@ function mondayRequest_(query, token) {
   };
 }
 
-function readMondayParallelBundle_() {
+// forzarRefresco = true (lo usa refrescarCacheMonday): ignora lo que haya en
+// caché y vuelve a pedir los 4 tableros, pisando la caché al terminar.
+function readMondayParallelBundle_(forzarRefresco) {
   var EMPTY_CHK = { planes: [], colEstadoId: null };
   var cache = CacheService.getScriptCache();
 
   var consolidadoByMovil = null, checklists = null, rapida = null, integral = null;
 
-  var cConsol = cache.get(MONDAY_CONSOL_CACHE_KEY_);
-  if (cConsol) { try { consolidadoByMovil = JSON.parse(cConsol); } catch(e) {} }
-  var cChk = cache.get(MONDAY_PLANES_CACHE_KEY_);
-  if (cChk) { try { checklists = JSON.parse(cChk); } catch(e) {} }
-  var cRapida = cache.get(MONDAY_RAPIDA_CACHE_KEY_);
-  if (cRapida) { try { rapida = JSON.parse(cRapida); } catch(e) {} }
-  var cIntegral = cache.get(MONDAY_INTEGRAL_CACHE_KEY_);
-  if (cIntegral) { try { integral = JSON.parse(cIntegral); } catch(e) {} }
+  if (!forzarRefresco) {
+    var cConsol = cache.get(MONDAY_CONSOL_CACHE_KEY_);
+    if (cConsol) { try { consolidadoByMovil = JSON.parse(cConsol); } catch(e) {} }
+    var cChk = cache.get(MONDAY_PLANES_CACHE_KEY_);
+    if (cChk) { try { checklists = JSON.parse(cChk); } catch(e) {} }
+    var cRapida = cache.get(MONDAY_RAPIDA_CACHE_KEY_);
+    if (cRapida) { try { rapida = JSON.parse(cRapida); } catch(e) {} }
+    var cIntegral = cache.get(MONDAY_INTEGRAL_CACHE_KEY_);
+    if (cIntegral) { try { integral = JSON.parse(cIntegral); } catch(e) {} }
+  }
 
   var token = PropertiesService.getScriptProperties().getProperty('MONDAY_TOKEN');
 
@@ -1721,14 +1742,13 @@ function readMondayParallelBundle_() {
 // menos frecuente.
 //
 // SETUP (una sola vez): correr "setupMondayCacheTrigger" desde el editor.
+// Ojo: NO borra la caché antes de consultar — antes la vaciaba y recién
+// después pedía los tableros (20-40s), y cualquier usuario que abriera el
+// dashboard en ese intervalo encontraba la caché vacía y esperaba la consulta
+// en vivo. Ahora se piden los datos nuevos y se pisa la caché al final.
 function refrescarCacheMonday() {
-  var cache = CacheService.getScriptCache();
-  cache.remove(MONDAY_CONSOL_CACHE_KEY_);
-  cache.remove(MONDAY_PLANES_CACHE_KEY_);
-  cache.remove(MONDAY_RAPIDA_CACHE_KEY_);
-  cache.remove(MONDAY_INTEGRAL_CACHE_KEY_);
   var t0 = new Date().getTime();
-  readMondayParallelBundle_();
+  readMondayParallelBundle_(true);
   Logger.log('refrescarCacheMonday: ' + (new Date().getTime() - t0) + ' ms');
 }
 
@@ -2036,23 +2056,70 @@ function readPerdidaRutaData(cliente, fechaInicio, fechaFin) {
 
 function respond(obj, callback) {
   const json = JSON.stringify(obj);
+  if (json.length > 100000) console.log('[carga] respuesta: ' + Math.round(json.length / 1024) + ' KB');
   if (callback && /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(callback)) {
     return ContentService.createTextOutput(callback + '(' + json + ');').setMimeType(ContentService.MimeType.JAVASCRIPT);
   }
   return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
 }
 
+// Lo que no cabe en una sola entrada de CacheService (100 KB por valor) se
+// guarda partido en trozos: cada trozo en `<clave>_c0`, `<clave>_c1`, ... y
+// en `<clave>` solo un índice "__chunks:N". Antes Operación, Histórico y
+// Bitácora (150-450 KB) no se cacheaban nunca y se recalculaban en cada
+// carga. Los trozos se escriben antes que el índice, y si al leer falta
+// alguno (vencido o desalojado) se recalcula, así nunca se arma un JSON a
+// medias. Para invalidar basta con borrar `<clave>` (lo que ya hacen
+// clearWriteCaches_ y clearCache); los trozos huérfanos vencen solos.
+const CACHE_CHUNK_CHARS = 30000;       // 30k caracteres ≤ 90 KB aunque haya tildes/emoji
+const CACHE_MAX_CHUNKED_CHARS = 1500000;
+
 function getCached(key, fn, durationSec) {
+  const t0 = Date.now();
   const cache = CacheService.getScriptCache();
-  const cacheKey = 'os_v18_' + key;
+  const cacheKey = 'os_v20_' + key;
   const cached = cache.get(cacheKey);
-  if (cached) { try { return JSON.parse(cached); } catch (e) {} }
+  if (cached) {
+    if (cached.indexOf('__chunks:') === 0) {
+      const n = parseInt(cached.slice(9), 10);
+      const keys = [];
+      for (let i = 0; i < n; i++) keys.push(cacheKey + '_c' + i);
+      const parts = cache.getAll(keys);
+      let json = '';
+      let completo = n > 0;
+      for (let i = 0; i < n; i++) {
+        const p = parts[keys[i]];
+        if (p == null) { completo = false; break; }
+        json += p;
+      }
+      if (completo) {
+        try { const d = JSON.parse(json); console.log('[carga] ' + key + ': caché (' + n + ' trozos) ' + (Date.now() - t0) + ' ms'); return d; } catch (e) {}
+      }
+    } else {
+      try { const d = JSON.parse(cached); console.log('[carga] ' + key + ': caché ' + (Date.now() - t0) + ' ms'); return d; } catch (e) {}
+    }
+  }
   const data = fn();
+  console.log('[carga] ' + key + ': RECALCULADO ' + (Date.now() - t0) + ' ms');
   const json = JSON.stringify(data);
-  if (json.length < CACHE_MAX_BYTES) {
-    try { cache.put(cacheKey, json, durationSec || CACHE_DURATION_SECONDS); } catch (e) {}
-  } else {
-    Logger.log('⚠️ getCached: "' + key + '" pesa ' + json.length + ' bytes, no cabe en caché (límite ' + CACHE_MAX_BYTES + ') — se recalcula siempre');
+  const ttl = durationSec || CACHE_DURATION_SECONDS;
+  try {
+    if (json.length < CACHE_MAX_BYTES) {
+      cache.put(cacheKey, json, ttl);
+    } else if (json.length < CACHE_MAX_CHUNKED_CHARS) {
+      const trozos = {};
+      let n = 0;
+      for (let i = 0; i < json.length; i += CACHE_CHUNK_CHARS) {
+        trozos[cacheKey + '_c' + n] = json.slice(i, i + CACHE_CHUNK_CHARS);
+        n++;
+      }
+      cache.putAll(trozos, ttl);
+      cache.put(cacheKey, '__chunks:' + n, ttl);
+    } else {
+      Logger.log('⚠️ getCached: "' + key + '" pesa ' + json.length + ' caracteres, no cabe en caché ni en trozos — se recalcula siempre');
+    }
+  } catch (e) {
+    Logger.log('⚠️ getCached: no se pudo guardar "' + key + '" en caché: ' + e);
   }
   return data;
 }
@@ -2069,9 +2136,9 @@ function diagnosticoRendimiento() {
     try { data = fn(); } catch (e) { Logger.log('❌ ' + nombre + ': ERROR — ' + e); return; }
     var ms = new Date().getTime() - t0;
     var bytes = JSON.stringify(data).length;
-    var cabeEnCache = bytes < CACHE_MAX_BYTES;
+    var cabeEnCache = bytes < CACHE_MAX_CHUNKED_CHARS; // incluye lo que se guarda en trozos (ver getCached)
     Logger.log((cabeEnCache ? '✅' : '🚫') + ' ' + nombre + ': ' + ms + ' ms, ' + bytes + ' bytes' +
-      (cabeEnCache ? '' : ' — NO CABE EN CACHÉ (límite ' + CACHE_MAX_BYTES + '), se recalcula siempre'));
+      (cabeEnCache ? '' : ' — NO CABE EN CACHÉ (límite ' + CACHE_MAX_CHUNKED_CHARS + '), se recalcula siempre'));
   }
   Logger.log('=== Diagnóstico de rendimiento (' + flotaInfo.flota.length + ' móviles en Flota) ===');
   medir('unificador (Operación)', function(){ return readUnificador(flotaInfo, null); });
@@ -2143,14 +2210,47 @@ function normalize_(s) {
 // sincronizarFlotaASupabase() mantiene `moviles` al día cada 5 min a partir
 // de la pestaña "Flota", que el staff sigue editando exactamente igual que
 // siempre (ver ese trigger más abajo, junto a las funciones de Supabase).
+// Solo trae los que siguen listados en la Sheet (en_flota = true): los que se
+// borran de "Flota" desaparecen del dashboard igual que antes.
 //
 // `nombre` ya no sale de una columna separada de la Sheet ("Nombre Móvil"):
 // en la práctica esa columna casi siempre terminaba repitiendo el valor de
 // "Móvil", así que se arma igual que el fallback que ya usaba esta función
 // (cliente + ' ' + movil).
+function leerBajasFlota_() {
+  const sheet = SpreadsheetApp.openById(SHEETS.unificador).getSheetByName('Flota');
+  if (!sheet) throw new Error('Pestaña "Flota" no encontrada');
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0].map(normalize_);
+  const clienteIdx = headers.indexOf('cliente');
+  const movilIdx = headers.indexOf('movil');
+  const bajaIdx = headers.indexOf('baja desde');
+  const conductorIdx = headers.indexOf('conductor');
+  const kamIdx = headers.indexOf('kam');
+  const sucursalIdx = headers.indexOf('sucursal');
+
+  const bajas = new Map();
+  if (bajaIdx < 0) return bajas;
+  values.slice(1).forEach(function(row) {
+    const cliente = String(row[clienteIdx] || '').trim();
+    const movil = String(row[movilIdx] || '').trim();
+    const fechaBaja = parseFlexibleDate(row[bajaIdx]);
+    if (!cliente || !movil || !fechaBaja || isNaN(fechaBaja.getTime())) return;
+    const kam = String(row[kamIdx] || '').trim();
+    bajas.set(claveFlota_(cliente, movil), {
+      cliente, movil, nombre: cliente + ' ' + movil,
+      conductor: String(row[conductorIdx] || '').trim(),
+      kam, jefeOperaciones: kam, sucursal: String(row[sucursalIdx] || '').trim(),
+      bajaDesde: formatDateISO(fechaBaja)
+    });
+  });
+  return bajas;
+}
+
 function readFlota() {
+  const bajas = leerBajasFlota_();
   const rows = supabaseSelect_('moviles',
-    'select=cliente,movil,sucursal,kam,conductor_actual&estado=neq.dado_de_baja&order=cliente.asc');
+    'select=cliente,movil,sucursal,kam,conductor_actual&estado=neq.dado_de_baja&en_flota=eq.true&order=cliente.asc');
 
   const flota = [];
   const jefePorMovil = {};
@@ -2163,16 +2263,27 @@ function readFlota() {
     const nombre = cliente + ' ' + movil;
     const kam = r.kam || '';
     const key = (cliente + '|' + movil).toLowerCase();
+    const claveBaja = claveFlota_(cliente, movil);
+    const baja = bajas.get(claveBaja);
+    bajas.delete(claveBaja);
 
     flota.push({
       cliente: cliente, movil: movil, nombre: nombre,
       conductor: r.conductor_actual || '',
       kam: kam, jefeOperaciones: kam,
-      sucursal: r.sucursal || ''
+      sucursal: r.sucursal || '',
+      bajaDesde: baja ? baja.bajaDesde : ''
     });
 
     jefePorMovil[key] = kam;
     if (nombre) jefePorNombre[nombre.toLowerCase()] = kam;
+  });
+
+  // Conserva las unidades fechadas para las consultas anteriores a su baja.
+  bajas.forEach(function(fila) {
+    flota.push(fila);
+    jefePorMovil[(fila.cliente + '|' + fila.movil).toLowerCase()] = fila.kam;
+    jefePorNombre[fila.nombre.toLowerCase()] = fila.kam;
   });
 
   // Lista única de KAMs (para el selector global del dashboard)
@@ -2183,6 +2294,18 @@ function readFlota() {
   return { flota: flota, jefePorMovil: jefePorMovil, jefePorNombre: jefePorNombre, kams: kams };
 }
 
+function movilVigente_(movil, fechaISO) {
+  return !movil || !movil.bajaDesde || fechaISO < movil.bajaDesde;
+}
+
+function claveFlota_(cliente, movil) {
+  return normalize_(cliente) + '|' + normalize_(movil);
+}
+
+function indexarBajasFlota_(flota, clave) {
+  return new Map(flota.filter(movil => movil.bajaDesde).map(movil => [clave(movil), movil]));
+}
+
 // ============================================================================
 // LECTOR: UNIFICADOR
 // ============================================================================
@@ -2190,6 +2313,7 @@ function readUnificador(flotaInfo, fechaParam) {
   const ss = SpreadsheetApp.openById(SHEETS.unificador);
   flotaInfo = flotaInfo || readFlota();
   const flota = flotaInfo.flota;
+  const bajas = indexarBajasFlota_(flota, fila => claveFlota_(fila.cliente, fila.movil));
 
   const targetDate = fechaParam ? parseFlexibleDate(fechaParam) : new Date();
   if (!targetDate || isNaN(targetDate.getTime())) throw new Error('Fecha inválida: ' + fechaParam);
@@ -2394,12 +2518,17 @@ function readUnificador(flotaInfo, fechaParam) {
   const movilesConDobleInicioSinTermino = moviles.filter(function(m){ return m.dobleInicioSinTermino; }).length;
   const totalActividad = moviles.reduce(function(s, m){ return s + (m.actividadTotal || 0); }, 0);
 
+  // Omitir del monitoreo de inicios solo a los móviles dados de baja sin inicio para esa fecha.
+  const fechaISO = formatDateISO(today);
+  const movilesParaInicio = moviles.filter(movil => movil.inicio === 1 ||
+    movilVigente_(bajas.get(claveFlota_(movil.cliente, movil.movil)), fechaISO));
+
   return {
-    moviles: moviles,
+    moviles: movilesParaInicio,
     movilesDeReemplazo: movilesDeReemplazo,
     fecha: formatDateDDMMYYYY(today),
     stats: {
-      flotaTotal: flota.length,
+      flotaTotal: movilesParaInicio.length,
       iniciosHoy: totalInicios,
       terminosHoy: totalTerminos,
       movilesConInicio: movilesConInicio,
@@ -2975,6 +3104,8 @@ function readSegundaRuta(fechaParam) {
     iniCount[key] = (iniCount[key] || 0) + 1;
   });
 
+  const flotaInfo = getCached('flota', readFlota, CACHE_DURATION_SECONDS);
+  const bajas = indexarBajasFlota_(flotaInfo.flota, fila => normalize_(fila.nombre));
   const moviles = conSegundaRuta.map(function(m) {
     return {
       nombre: m.nombre,
@@ -2982,7 +3113,7 @@ function readSegundaRuta(fechaParam) {
       horaFin2: m.horaFin2,
       iniciada: (iniCount[normalize_(m.nombre)] || 0) >= 2
     };
-  });
+  }).filter(movil => movil.iniciada || movilVigente_(bajas.get(normalize_(movil.nombre)), fechaISO));
 
   return { moviles: moviles, fecha: fechaISO };
 }
@@ -3212,7 +3343,7 @@ function agregarPlanificacionSupervision(params) {
   setCell('Supervisor 3', supervisores[2] || '');
   setCell('Estado', estado);
 
-  CacheService.getScriptCache().remove('os_v18_planificacion');
+  CacheService.getScriptCache().remove('os_v20_planificacion');
   return { ok: true, rowIndex: newRow };
 }
 
@@ -3246,7 +3377,7 @@ function eliminarPlanificacionSupervision(params) {
   if (movilEsperado && movilCell !== movilEsperado) return { error: 'fila_no_coincide' };
 
   sheet.deleteRow(rowIndex);
-  CacheService.getScriptCache().remove('os_v18_planificacion');
+  CacheService.getScriptCache().remove('os_v20_planificacion');
   return { ok: true };
 }
 
@@ -3386,22 +3517,96 @@ function supabaseRpc_(fnName, args) {
 }
 
 // Lee de una tabla vía REST (GET /rest/v1/<tabla>?<query>). Misma service key.
+//
+// Pagina sola: Supabase corta cada respuesta en 1000 filas (max_rows) sin
+// avisar, así que se piden páginas de 1000 con limit/offset hasta que llegue
+// una incompleta. Un `limit=N` en la query se respeta como tope total (antes
+// un limit=5000 igual devolvía solo 1000). Para que las páginas no se pisen
+// se agrega `id` como último criterio de orden (todas las tablas tienen id).
+//
+// La primera página pide además el total de filas (Prefer: count=exact →
+// header Content-Range "0-999/4523"); las páginas restantes se piden todas
+// juntas con UrlFetchApp.fetchAll, así una consulta grande son 2 viajes a
+// Supabase en vez de uno por cada 1000 filas.
 function supabaseSelect_(table, query) {
   const cfg = supabaseConfig_();
-  const resp = UrlFetchApp.fetch(cfg.url + '/rest/v1/' + table + '?' + query, {
+  const PAGE = 1000;
+  const headers = { apikey: cfg.key, Authorization: 'Bearer ' + cfg.key };
+
+  let tope = Infinity;
+  let q = String(query || '').replace(/(^|&)limit=(\d+)/, function(_, pre, n) { tope = parseInt(n, 10); return pre; });
+  q = q.replace(/^&+|&+$/g, '').replace(/&&+/g, '&');
+  if (/(^|&)order=/.test(q)) q = q.replace(/(^|&)order=([^&]*)/, '$1order=$2,id.asc');
+  else q += (q ? '&' : '') + 'order=id.asc';
+
+  function pageUrl(offset, n) {
+    return cfg.url + '/rest/v1/' + table + '?' + q + '&limit=' + n + '&offset=' + offset;
+  }
+  function parse(resp) {
+    const code = resp.getResponseCode();
+    const body = resp.getContentText();
+    let data = null;
+    try { data = body ? JSON.parse(body) : null; } catch (e) { /* respuesta no-JSON */ }
+    if (code >= 400) {
+      const msg = (data && data.message) || body || ('HTTP ' + code);
+      throw new Error('Supabase select (' + table + '): ' + msg);
+    }
+    return data || [];
+  }
+
+  const n0 = Math.min(PAGE, tope);
+  const first = UrlFetchApp.fetch(pageUrl(0, n0), {
     method: 'get',
-    headers: { apikey: cfg.key, Authorization: 'Bearer ' + cfg.key },
+    headers: Object.assign({ Prefer: 'count=exact' }, headers),
+    muteHttpExceptions: true
+  });
+  const out = parse(first);
+  if (out.length < n0) return out;
+
+  const respHeaders = first.getHeaders();
+  const rango = String(respHeaders['Content-Range'] || respHeaders['content-range'] || '');
+  const total = parseInt((rango.split('/')[1] || ''), 10);
+
+  if (!isNaN(total)) {
+    // Total conocido: el resto de las páginas en paralelo.
+    const hasta = Math.min(total, tope);
+    const requests = [];
+    for (let offset = out.length; offset < hasta; offset += PAGE) {
+      requests.push({ url: pageUrl(offset, Math.min(PAGE, hasta - offset)), method: 'get', headers: headers, muteHttpExceptions: true });
+    }
+    if (requests.length) {
+      UrlFetchApp.fetchAll(requests).forEach(function(resp) {
+        const page = parse(resp);
+        for (let i = 0; i < page.length; i++) out.push(page[i]);
+      });
+    }
+    return out;
+  }
+
+  // Sin total (no debería pasar): página por página hasta una incompleta.
+  for (let offset = out.length; out.length < tope; offset += PAGE) {
+    const n = Math.min(PAGE, tope - out.length);
+    const page = parse(UrlFetchApp.fetch(pageUrl(offset, n), { method: 'get', headers: headers, muteHttpExceptions: true }));
+    for (let i = 0; i < page.length; i++) out.push(page[i]);
+    if (page.length < n) break;
+  }
+  return out;
+}
+
+// Actualiza las filas que cumplan `filtro` (PATCH /rest/v1/<tabla>?<filtro>).
+function supabasePatch_(table, filtro, data) {
+  const cfg = supabaseConfig_();
+  const resp = UrlFetchApp.fetch(cfg.url + '/rest/v1/' + table + '?' + filtro, {
+    method: 'patch',
+    contentType: 'application/json',
+    headers: { apikey: cfg.key, Authorization: 'Bearer ' + cfg.key, Prefer: 'return=minimal' },
+    payload: JSON.stringify(data),
     muteHttpExceptions: true
   });
   const code = resp.getResponseCode();
-  const body = resp.getContentText();
-  let data = null;
-  try { data = body ? JSON.parse(body) : null; } catch (e) { /* respuesta no-JSON */ }
   if (code >= 400) {
-    const msg = (data && data.message) || body || ('HTTP ' + code);
-    throw new Error('Supabase select (' + table + '): ' + msg);
+    throw new Error('Supabase patch (' + table + '): HTTP ' + code + ' — ' + resp.getContentText());
   }
-  return data || [];
 }
 
 // Inserta varias filas de una vez (POST /rest/v1/<tabla>). Misma service key.
@@ -3494,15 +3699,31 @@ function sincronizarFlotaASupabase() {
       movil: movil,
       sucursal: fIdx.sucursal >= 0 ? String(row[fIdx.sucursal] || '').trim() : '',
       kam: fIdx.kam >= 0 ? String(row[fIdx.kam] || '').trim() : '',
-      conductor_actual: fIdx.conductor >= 0 ? String(row[fIdx.conductor] || '').trim() : ''
+      conductor_actual: fIdx.conductor >= 0 ? String(row[fIdx.conductor] || '').trim() : '',
+      en_flota: true
     });
   }
+  // Una hoja sin ninguna fila válida es casi seguro un error de lectura/edición
+  // a medias — no se marca toda la flota como fuera de la Sheet por eso.
+  if (!rows.length) { Logger.log('sincronizarFlotaASupabase: sin filas válidas, no se toca nada'); return; }
 
   var BATCH = 500;
   for (var b = 0; b < rows.length; b += BATCH) {
     supabaseUpsert_('moviles', rows.slice(b, b + BATCH), ['cliente', 'movil']);
   }
-  Logger.log('sincronizarFlotaASupabase: sincronizados ' + rows.length + ' móviles');
+
+  // Móviles que se borraron de la Sheet: se marcan en_flota=false (no se
+  // borran — tienen periodos de operación y estado asociados) para que
+  // readFlota() deje de mostrarlos, igual que cuando se leía la Sheet directo.
+  var enSheet = {};
+  rows.forEach(function(r) { enSheet[r.cliente + '|' + r.movil] = true; });
+  var sobrantes = supabaseSelect_('moviles', 'select=id,cliente,movil&en_flota=eq.true')
+    .filter(function(m) { return !enSheet[m.cliente + '|' + m.movil]; })
+    .map(function(m) { return m.id; });
+  for (var s = 0; s < sobrantes.length; s += 100) {
+    supabasePatch_('moviles', 'id=in.(' + sobrantes.slice(s, s + 100).join(',') + ')', { en_flota: false });
+  }
+  Logger.log('sincronizarFlotaASupabase: sincronizados ' + rows.length + ' móviles, ' + sobrantes.length + ' marcados fuera de la Sheet');
 }
 
 function setupSincronizarFlotaTrigger() {
@@ -3513,29 +3734,24 @@ function setupSincronizarFlotaTrigger() {
   Logger.log('Trigger instalado: sincronizarFlotaASupabase cada 5 min');
 }
 
-// Borra todas las filas de una tabla (DELETE con un filtro que matchea todo).
-// PostgREST exige al menos un filtro para DELETE; `id=not.is.null` matchea
-// cualquier fila sin asumir nada sobre el resto de las columnas.
-function supabaseDeleteAll_(table) {
-  const cfg = supabaseConfig_();
-  const resp = UrlFetchApp.fetch(cfg.url + '/rest/v1/' + table + '?id=not.is.null', {
-    method: 'delete',
-    headers: { apikey: cfg.key, Authorization: 'Bearer ' + cfg.key, Prefer: 'return=minimal' },
-    muteHttpExceptions: true
-  });
-  const code = resp.getResponseCode();
-  if (code >= 400) {
-    throw new Error('Supabase delete-all (' + table + '): HTTP ' + code + ' — ' + resp.getContentText());
-  }
+// Reemplaza TODO el contenido de una tabla por `rows` en una sola transacción
+// (RPC reemplazar_tabla, ver supabase/schema_08_sync_atomico.sql). Mientras
+// corre, los lectores siguen viendo los datos anteriores; si algo falla a
+// mitad de camino no se borra nada. Antes era un DELETE + varios INSERT
+// sueltos: entre uno y otro el dashboard veía la tabla vacía, y si un INSERT
+// fallaba quedaba vacía hasta la corrida siguiente.
+function supabaseReemplazarTabla_(table, rows) {
+  supabaseRpc_('reemplazar_tabla', { p_tabla: table, p_filas: rows || [] });
 }
 
 // ============================================================================
 // SINCRONIZACIÓN: CalendarioTransformado (Sheet) → Supabase (calendario_planificado)
 // ============================================================================
 // Alimenta readSegundaRuta() y la Fase 1 de readPerdidaRutaData(). El sheet no
-// garantiza una sola fila por móvil+fecha, así que en vez de upsert se borra
-// todo y se reinserta en cada corrida — barato, es un calendario de
-// planificación, no un histórico que crece sin límite.
+// garantiza una sola fila por móvil+fecha, así que en vez de upsert se
+// reemplaza la tabla entera en cada corrida (en una sola transacción, ver
+// supabaseReemplazarTabla_) — barato, es un calendario de planificación, no
+// un histórico que crece sin límite.
 //
 // SETUP (una sola vez): correr "setupSincronizarCalendarioTrigger" desde el editor.
 function sincronizarCalendarioASupabase() {
@@ -3569,11 +3785,7 @@ function sincronizarCalendarioASupabase() {
     });
   }
 
-  supabaseDeleteAll_('calendario_planificado');
-  var BATCH = 500;
-  for (var b = 0; b < rows.length; b += BATCH) {
-    supabaseInsert_('calendario_planificado', rows.slice(b, b + BATCH));
-  }
+  supabaseReemplazarTabla_('calendario_planificado', rows);
   Logger.log('sincronizarCalendarioASupabase: sincronizadas ' + rows.length + ' filas');
 }
 
@@ -3594,8 +3806,8 @@ function setupSincronizarCalendarioTrigger() {
 // de siempre) y el recálculo de meses desde "BBDD Supervisiones" (sus
 // fórmulas =SUMAPRODUCTO no siempre están al día si nadie tiene el archivo
 // abierto). readSupervisiones() queda como una simple lectura de esta tabla
-// ya resuelta — se borra y reinserta en cada corrida, así que nunca queda a
-// medio actualizar.
+// ya resuelta — se reemplaza entera en cada corrida, en una sola transacción
+// (supabaseReemplazarTabla_), así que nunca queda a medio actualizar.
 //
 // SETUP (una sola vez): correr "setupSincronizarSupervisionesTrigger" desde el editor.
 function sincronizarSupervisionesASupabase() {
@@ -3656,7 +3868,7 @@ function sincronizarSupervisionesASupabase() {
   const mesesNorm = meses.map(function(m){ return normalize_(m); });
 
   let headerRow = -1;
-  let idx = { concat: -1, cliente: -1, movil: -1, meta: -1 };
+  let idx = { concat: -1, cliente: -1, movil: -1, total: -1, mesesSup: -1, meta: -1, pctMovil: -1, meses: [] };
   for (let r = 0; r < Math.min(values.length, 10); r++) {
     const row = values[r].map(function(c){ return normalize_(c); });
     const concatI = row.indexOf('concat');
@@ -3668,16 +3880,26 @@ function sincronizarSupervisionesASupabase() {
       idx.concat = concatI;
       idx.cliente = clienteI;
       idx.movil = row.indexOf('movil');
+      idx.meses = mesesNorm.map(function(mn){ return row.indexOf(mn); });
       const findSub_ = function(terms) {
         for (var t = 0; t < terms.length; t++) { var exact = row.indexOf(terms[t]); if (exact >= 0) return exact; }
         for (var t = 0; t < terms.length; t++) { for (var k = 0; k < row.length; k++) { if (row[k].indexOf(terms[t]) >= 0) return k; } }
         return -1;
       };
-      idx.meta = findSub_(['meta anual', 'meta']);
+      idx.total    = findSub_(['total supervisiones', 'total']);
+      idx.mesesSup = findSub_(['meses supervisados', 'meses sup']);
+      idx.meta     = findSub_(['meta anual', 'meta']);
+      idx.pctMovil = findSub_(['% cumplimiento visita anual movil', '% movil', 'cumplimiento', 'porcentaje']);
       break;
     }
   }
-  if (headerRow < 0) { headerRow = 0; idx = { concat: 0, cliente: 1, movil: 3, meta: 19 }; }
+  // Esquema legacy sin headers: meses en col 5..16, total 17, meses sup 18,
+  // meta 19, % móvil 20.
+  if (headerRow < 0) {
+    headerRow = 0;
+    idx = { concat: 0, cliente: 1, movil: 3, total: 17, mesesSup: 18, meta: 19, pctMovil: 20,
+            meses: [5,6,7,8,9,10,11,12,13,14,15,16] };
+  }
 
   const filas = [];
   const seen = {};
@@ -3697,7 +3919,19 @@ function sincronizarSupervisionesASupabase() {
     if (!cliente && !concat) continue;
     if (esFilaTotal_(concat) || esFilaTotal_(cliente) || esFilaTotal_(movil)) continue;
 
-    const meta = idx.meta >= 0 ? (parseFloat(row[idx.meta]) || 0) : 0;
+    // Valores de la hoja resumen: se usan tal cual cuando el móvil no tiene
+    // eventos en "BBDD Supervisiones" (más abajo se pisan con el recálculo
+    // cuando sí los tiene).
+    const supMeses = {};
+    for (let j = 0; j < 12; j++) {
+      const c = idx.meses[j];
+      const v = (c >= 0 && c < row.length) ? row[c] : '';
+      supMeses[meses[j]] = (v === '' || v === null) ? 0 : (parseInt(v, 10) || 0);
+    }
+    const total    = idx.total    >= 0 ? (parseInt(row[idx.total], 10) || 0)    : 0;
+    const mesesSup = idx.mesesSup >= 0 ? (parseInt(row[idx.mesesSup], 10) || 0) : 0;
+    const meta     = idx.meta     >= 0 ? (parseFloat(row[idx.meta]) || 0)       : 0;
+    const pctMovil = idx.pctMovil >= 0 ? (parseFloat(row[idx.pctMovil]) || 0)   : 0;
 
     let f = null;
     if (concat) f = flotaPorNombre[concat.toLowerCase()] || flotaPorNombreNorm[normalize_(concat)];
@@ -3714,51 +3948,53 @@ function sincronizarSupervisionesASupabase() {
     if (seen[outKey]) continue;
     seen[outKey] = true;
     filas.push({ nombre: f.nombre, cliente: f.cliente, movil: f.movil, meta: meta,
-                 meses: {}, total: 0, meses_sup: 0, pct_movil: 0 });
+                 meses: supMeses, total: total, meses_sup: mesesSup, pct_movil: pctMovil });
   }
 
   // ── Recalcular meses desde "BBDD Supervisiones" (eventos crudos) ──
-  const bbdd = ss.getSheetByName('BBDD Supervisiones');
-  if (bbdd) {
-    const bv = bbdd.getDataRange().getValues();
-    let bIdxConcat = 2, bIdxFecha = 3, bHeaderRow = 0;
-    for (let r = 0; r < Math.min(bv.length, 8); r++) {
-      const hr = bv[r].map(function(c){ return normalize_(c); });
-      const ci = hr.indexOf('concat');
-      let fi = hr.indexOf('fecha');
-      if (fi < 0) fi = hr.indexOf('fecha supervision');
-      if (fi < 0) fi = hr.indexOf('fecha de supervision');
-      if (ci >= 0 && fi >= 0) { bHeaderRow = r; bIdxConcat = ci; bIdxFecha = fi; break; }
+  // Si la pestaña no está o falla la lectura, quedan los valores de la hoja
+  // resumen (mismo comportamiento que tenía readSupervisiones).
+  try {
+    const bbdd = ss.getSheetByName('BBDD Supervisiones');
+    if (bbdd) {
+      const bv = bbdd.getDataRange().getValues();
+      let bIdxConcat = 2, bIdxFecha = 3, bHeaderRow = 0;
+      for (let r = 0; r < Math.min(bv.length, 8); r++) {
+        const hr = bv[r].map(function(c){ return normalize_(c); });
+        const ci = hr.indexOf('concat');
+        let fi = hr.indexOf('fecha');
+        if (fi < 0) fi = hr.indexOf('fecha supervision');
+        if (fi < 0) fi = hr.indexOf('fecha de supervision');
+        if (ci >= 0 && fi >= 0) { bHeaderRow = r; bIdxConcat = ci; bIdxFecha = fi; break; }
+      }
+      const anioNum = parseInt((SUPERVISIONES_TAB.match(/\d{4}/) || [])[0] || '0', 10);
+      const countByKeyMonth = {};
+      for (let i = bHeaderRow + 1; i < bv.length; i++) {
+        const key = normalize_(bv[i][bIdxConcat]);
+        if (!key) continue;
+        const fecha = parseFlexibleDate(bv[i][bIdxFecha]);
+        if (!fecha || isNaN(fecha.getTime())) continue;
+        if (anioNum && fecha.getFullYear() !== anioNum) continue;
+        if (!countByKeyMonth[key]) countByKeyMonth[key] = [0,0,0,0,0,0,0,0,0,0,0,0];
+        countByKeyMonth[key][fecha.getMonth()]++;
+      }
+      filas.forEach(function(m) {
+        const c = countByKeyMonth[normalize_(m.cliente + ' ' + m.movil)] || countByKeyMonth[normalize_(m.nombre)];
+        if (!c) return;
+        const mm = {};
+        let tot = 0, nMeses = 0;
+        for (let j = 0; j < 12; j++) { mm[meses[j]] = c[j]; tot += c[j]; if (c[j] > 0) nMeses++; }
+        m.meses = mm;
+        m.total = tot;
+        m.meses_sup = nMeses;
+        m.pct_movil = m.meta > 0 ? nMeses / m.meta : 0;
+      });
     }
-    const anioNum = parseInt((SUPERVISIONES_TAB.match(/\d{4}/) || [])[0] || '0', 10);
-    const countByKeyMonth = {};
-    for (let i = bHeaderRow + 1; i < bv.length; i++) {
-      const key = normalize_(bv[i][bIdxConcat]);
-      if (!key) continue;
-      const fecha = parseFlexibleDate(bv[i][bIdxFecha]);
-      if (!fecha || isNaN(fecha.getTime())) continue;
-      if (anioNum && fecha.getFullYear() !== anioNum) continue;
-      if (!countByKeyMonth[key]) countByKeyMonth[key] = [0,0,0,0,0,0,0,0,0,0,0,0];
-      countByKeyMonth[key][fecha.getMonth()]++;
-    }
-    filas.forEach(function(m) {
-      const c = countByKeyMonth[normalize_(m.cliente + ' ' + m.movil)] || countByKeyMonth[normalize_(m.nombre)];
-      if (!c) return;
-      const mm = {};
-      let tot = 0, nMeses = 0;
-      for (let j = 0; j < 12; j++) { mm[meses[j]] = c[j]; tot += c[j]; if (c[j] > 0) nMeses++; }
-      m.meses = mm;
-      m.total = tot;
-      m.meses_sup = nMeses;
-      m.pct_movil = m.meta > 0 ? nMeses / m.meta : 0;
-    });
+  } catch (e) {
+    Logger.log('sincronizarSupervisionesASupabase: BBDD Supervisiones no disponible, se usan los valores de la hoja resumen: ' + e);
   }
 
-  supabaseDeleteAll_('supervisiones_resumen');
-  var BATCH = 500;
-  for (var b = 0; b < filas.length; b += BATCH) {
-    supabaseInsert_('supervisiones_resumen', filas.slice(b, b + BATCH));
-  }
+  supabaseReemplazarTabla_('supervisiones_resumen', filas);
   Logger.log('sincronizarSupervisionesASupabase: ' + filas.length + ' móviles sincronizados, ' + sinMatchCount + ' filas sin match');
 }
 
@@ -3779,9 +4015,9 @@ function setupSincronizarSupervisionesTrigger() {
 // las alertas de "Calendario diario" (GPS Tiempo Real) — mismo criterio de
 // siempre. readGPS() queda como una simple lectura de esta tabla.
 //
-// Es estado de HOY, no histórico: se borra y reinserta en cada corrida
-// (como calendario_planificado), así nunca queda una posición vieja
-// mezclada con las nuevas.
+// Es estado de HOY, no histórico: se reemplaza entera en cada corrida, en
+// una sola transacción (como calendario_planificado), así nunca queda una
+// posición vieja mezclada con las nuevas.
 //
 // Arranca en 5 min (el mínimo intervalo de Apps Script después de 1 min) —
 // si hace falta más frescura para las posiciones GPS, bajar a everyMinutes(1)
@@ -3905,11 +4141,7 @@ function sincronizarGpsASupabase() {
     };
   });
 
-  supabaseDeleteAll_('gps_estado_actual');
-  var BATCH = 500;
-  for (var b = 0; b < filas.length; b += BATCH) {
-    supabaseInsert_('gps_estado_actual', filas.slice(b, b + BATCH));
-  }
+  supabaseReemplazarTabla_('gps_estado_actual', filas);
   Logger.log('sincronizarGpsASupabase: ' + filas.length + ' móviles sincronizados');
 }
 
@@ -4365,7 +4597,7 @@ function clearCache() {
     dateSuffixes.push(formatDateISO(dt));
   }
 
-  const versions = ['v8','v9','v10','v11','v12','v13','v14','v15','v16','v17','v18'];
+  const versions = ['v8','v9','v10','v11','v12','v13','v14','v15','v16','v17','v18','v19','v20'];
   const baseKeys = ['gps','supervisiones','flota','jefes'];
   const dateKeys = ['unificador','historico','bitacora'];
 
