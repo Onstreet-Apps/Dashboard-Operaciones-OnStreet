@@ -5687,6 +5687,10 @@ function doLogout() {
   localStorage.removeItem('os_token');
   if (refreshTimer) clearTimeout(refreshTimer);
   refreshTimer = null;
+  // Los excesos traen permisos calculados para el usuario (puedeDecidir):
+  // olvidarlos para que el próximo inicio de sesión los vuelva a pedir.
+  exData = null; exSelId = null; exVerifSel = null; exSvId = null; exFiltrosListos = false;
+  var exCnt = document.getElementById('exTabCnt'); if (exCnt) exCnt.textContent = '';
   showAuthScreen('login');
 }
 
