@@ -1923,7 +1923,7 @@ function switchTab(ev,name){
 // EXCESOS DE VELOCIDAD — bandeja de revisión
 // ============================================================================
 // Lee la hoja "Excesos de velocidad" del Unificador (vía Apps Script) y deja
-// que el jefe de cada móvil, o gerencia, marque Validado / Desestimado con su
+// que el jefe de cada móvil, gerencia o prevención de riesgos marquen Validado / Desestimado con su
 // motivo. La decisión se escribe en la misma hoja, junto con quién y cuándo.
 // Los datos se guardan en exData (no en allData) porque loadData() reinicia
 // allData en cada actualización automática.
@@ -2278,7 +2278,7 @@ function exRenderDetalle_() {
       (!exEsPendiente_(x) || x.decision === 'En revisión' ? '<button class="ex-btn ex-btn-sec" onclick="exDecidir(\'Pendiente\')">Volver a pendiente</button>' : '') +
       '</div><div class="ex-msg" id="exMsg" style="color:var(--text-3)">Para desestimar hay que indicar el motivo. Sin motivo, la hoja marca el registro como "Falta motivo / descargo".</div></div>';
   } else {
-    decidir = '<div class="ex-decidir"><div class="ex-msg" style="color:var(--text-3)">Solo ' + exEsc(x.jefe && x.jefe !== 'Sin asignación' ? x.jefe : 'el jefe del móvil') + ' o gerencia pueden decidir o verificar este exceso.</div></div>';
+    decidir = '<div class="ex-decidir"><div class="ex-msg" style="color:var(--text-3)">Solo ' + exEsc(x.jefe && x.jefe !== 'Sin asignación' ? x.jefe : 'el jefe del móvil') + ' o gerencia / prevención de riesgos pueden decidir o verificar este exceso.</div></div>';
   }
 
   let visual;

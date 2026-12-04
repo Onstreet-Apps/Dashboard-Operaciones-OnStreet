@@ -5003,7 +5003,7 @@ function inicializarHojaUsuarios() {
 //
 // Quién puede decidir: el jefe de operaciones del móvil (su correo coincide
 // con "Correo KAM" o su nombre con "Jefe de operaciones") y los usuarios con
-// rol admin o gerente.
+// rol admin, gerente o prevencionista.
 //
 // Se lee sin caché a propósito: es una bandeja de trabajo y tiene que reflejar
 // al instante lo que otro jefe acaba de decidir.
@@ -5066,10 +5066,17 @@ function excesosAsegurarColsRevision_(sh, col) {
   return col;
 }
 
+// Roles que pueden decidir y verificar excesos de TODOS los móviles
+// (se busca el texto dentro del rol de la hoja Usuarios, sin tildes ni mayúsculas).
+const EXCESOS_ROLES_GENERALES = ['admin', 'gerente', 'prevencionista'];
+function excesosEsRevisorGeneral_(rolNormalizado) {
+  return EXCESOS_ROLES_GENERALES.some(function(r) { return rolNormalizado.indexOf(r) >= 0; });
+}
+
 function excesosPuedeDecidir_(usuario, jefe, correoKam) {
   if (!usuario) return false;
   const rol = normalize_(usuario.rol);
-  if (rol.indexOf('admin') >= 0 || rol.indexOf('gerente') >= 0) return true;
+  if (excesosEsRevisorGeneral_(rol)) return true;
   const email = normalize_(usuario.email);
   if (email && email === normalize_(correoKam)) return true;
   const nombre = normalize_(usuario.nombre);
@@ -5156,7 +5163,7 @@ function getExcesosVelocidad(params) {
     verificados: leerLimitesVerificados_(),
     usuario: {
       nombre: usuario.nombre, email: usuario.email, rol: usuario.rol,
-      esGerente: rol.indexOf('admin') >= 0 || rol.indexOf('gerente') >= 0
+      esGerente: excesosEsRevisorGeneral_(rol)
     },
     lastUpdated: new Date().toISOString()
   };
@@ -5192,7 +5199,7 @@ function decidirExcesoVelocidad(params) {
     const jefe = col.jefe ? sh.getRange(fila, col.jefe).getDisplayValue() : '';
     const correoKam = col.correoKam ? sh.getRange(fila, col.correoKam).getDisplayValue() : '';
     if (!excesosPuedeDecidir_(usuario, jefe, correoKam)) {
-      return { error: 'Solo el jefe de este móvil (' + (jefe || 'sin asignar') + ') o gerencia pueden decidir este exceso' };
+      return { error: 'Solo el jefe de este móvil (' + (jefe || 'sin asignar') + ') o gerencia / prevención de riesgos pueden decidir este exceso' };
     }
 
     excesosAsegurarColsRevision_(sh, col);
@@ -5288,7 +5295,7 @@ function verificarLimiteExceso(params) {
 
     function celda(k) { return col[k] ? sh.getRange(fila, col[k]).getDisplayValue() : ''; }
     if (!excesosPuedeDecidir_(usuario, celda('jefe'), celda('correoKam'))) {
-      return { error: 'Solo el jefe de este móvil (' + (celda('jefe') || 'sin asignar') + ') o gerencia pueden verificar este exceso' };
+      return { error: 'Solo el jefe de este móvil (' + (celda('jefe') || 'sin asignar') + ') o gerencia / prevención de riesgos pueden verificar este exceso' };
     }
     const coord = parseLatLng(celda('coord'));
     if (!coord) return { error: 'Este exceso no tiene coordenadas GPS: no se puede ubicar en el mapa' };
