@@ -245,6 +245,12 @@ function doGet(e) {
         decision: params.decision || '', motivo: params.motivo || ''
       });
 
+    } else if (source === 'exceso_verificar') {
+      result = verificarLimiteExceso({
+        token: params.token || null, id: params.id || '', fila: params.fila || '',
+        resultado: params.resultado || '', limite: params.limite || '', comentario: params.comentario || ''
+      });
+
     } else if (source === 'flota_mes_update') {
       result = actualizarFlotaMes({ token: params.token || null, fila: params.fila || null, mes: params.mes || null, valor: params.valor || '' });
 
@@ -4779,6 +4785,7 @@ const EXCESOS_HDR = {
   correoKam: 'Correo KAM', vel: 'Velocidad km/h', lim: 'Límite vía km/h', exc: 'Exceso km/h',
   ubic: 'Ubicación', evidencia: 'Evidencia GPS / alerta', motivo: 'Motivo / descargo',
   duracion: 'Duración GPS', velMax: 'Máxima GPS km/h', coord: 'Coordenadas GPS',
+  senal: 'Señalética (≈350 m antes)',
   limSenal: 'Límite real según señalética (km/h)', tipo: 'Tipo de exceso',
   condInicio: 'Conductor según inicio de ruta', titular: '¿Titular o reemplazo?',
   validadosCond: 'Excesos validados del conductor', viaOsm: 'Vía OSM (tipo de camino)',
@@ -4889,7 +4896,7 @@ function getExcesosVelocidad(params) {
         vel: excesosNum_(v('vel')), lim: excesosNum_(v('lim')), exc: excesosNum_(v('exc')),
         velMax: excesosNum_(v('velMax')), duracion: t('duracion'),
         ubic: t('ubic'), coord: parseLatLng(t('coord')),
-        tipo: t('tipo'), limSenal: excesosNum_(v('limSenal')),
+        tipo: t('tipo'), senal: t('senal'), limSenal: excesosNum_(v('limSenal')),
         viaOsm: t('viaOsm'), limOsm: excesosNum_(v('limOsm')), nombreViaOsm: t('nombreViaOsm'),
         coincide: t('coincide'),
         iaVeredicto: t('iaVeredicto'), iaJust: t('iaJust'),
@@ -4914,6 +4921,7 @@ function getExcesosVelocidad(params) {
   return {
     excesos: excesos,
     motivos: motivos,
+    verificados: leerLimitesVerificados_(),
     usuario: {
       nombre: usuario.nombre, email: usuario.email, rol: usuario.rol,
       esGerente: rol.indexOf('admin') >= 0 || rol.indexOf('gerente') >= 0
@@ -4972,6 +4980,116 @@ function decidirExcesoVelocidad(params) {
       revisadoPor: quien,
       fechaRevision: Utilities.formatDate(ahora, 'America/Santiago', 'dd/MM/yyyy HH:mm'),
       control: col.control ? sh.getRange(fila, col.control).getDisplayValue() : ''
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ----------------------------------------------------------------------------
+// LÍMITES VERIFICADOS — lo que cada jefe confirma mirando Street View
+// ----------------------------------------------------------------------------
+// Pestaña nueva en el Unificador (se crea sola la primera vez). Cada fila es
+// un punto donde alguien miró la señalética: sirve para contrastar el límite
+// que usó Orvis y para que los excesos futuros en el mismo tramo muestren lo
+// ya verificado. Además se copia a las columnas "Señalética (≈350 m antes)" y
+// "Límite real según señalética (km/h)" del exceso revisado.
+const LIMITES_TAB = 'Límites verificados';
+const LIMITES_ENC = ['Fecha verificación', 'Latitud', 'Longitud', 'Ubicación', 'Resultado',
+  'Límite real (km/h)', 'Límite Orvis (km/h)', 'Límite OSM (km/h)', 'ID evento', 'Patente',
+  'Verificado por', 'Comentario'];
+const LIMITES_RESULTADOS = ['Letrero', 'Sin señalética', 'No se ve'];
+
+function hojaLimitesVerificados_(crear) {
+  const ss = SpreadsheetApp.openById(SHEETS.unificador);
+  let sh = ss.getSheetByName(LIMITES_TAB);
+  if (!sh && crear) {
+    sh = ss.insertSheet(LIMITES_TAB);
+    sh.getRange(1, 1, 1, LIMITES_ENC.length).setValues([LIMITES_ENC]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function leerLimitesVerificados_() {
+  const sh = hojaLimitesVerificados_(false);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const filas = sh.getRange(2, 1, sh.getLastRow() - 1, LIMITES_ENC.length).getValues();
+  return filas.map(function(r) {
+    const lat = excesosNum_(r[1]), lng = excesosNum_(r[2]);
+    if (lat == null || lng == null) return null;
+    return {
+      fecha: r[0] instanceof Date ? Utilities.formatDate(r[0], 'America/Santiago', 'dd/MM/yyyy HH:mm') : String(r[0] || ''),
+      lat: lat, lng: lng, ubic: String(r[3] || ''), resultado: String(r[4] || ''),
+      limite: excesosNum_(r[5]), limOrvis: excesosNum_(r[6]), limOsm: excesosNum_(r[7]),
+      id: String(r[8] || ''), patente: String(r[9] || ''), por: String(r[10] || ''), comentario: String(r[11] || '')
+    };
+  }).filter(Boolean);
+}
+
+function verificarLimiteExceso(params) {
+  const usuario = verificarToken_((params && params.token) || null);
+  if (!usuario) return { error: 'token_invalido' };
+
+  const id = String((params && params.id) || '').trim();
+  const resultado = String((params && params.resultado) || '').trim();
+  const limite = resultado === 'Letrero' ? excesosNum_(params && params.limite) : null;
+  const comentario = String((params && params.comentario) || '').trim().slice(0, 500);
+  if (!id) return { error: 'Falta el ID del evento' };
+  if (LIMITES_RESULTADOS.indexOf(resultado) < 0) return { error: 'Resultado no válido' };
+  if (resultado === 'Letrero' && !(limite >= 10 && limite <= 130)) return { error: 'Indica el límite que muestra el letrero' };
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { error: 'La hoja está ocupada, intenta de nuevo en unos segundos' };
+  try {
+    const sh = excesosHoja_();
+    const col = excesosColumnas_(sh);
+
+    let fila = parseInt((params && params.fila) || '0', 10);
+    if (!(fila > EXCESOS_FILA_ENC && String(sh.getRange(fila, col.id).getValue()).trim() === id)) {
+      const n = sh.getLastRow() - EXCESOS_FILA_ENC;
+      const ids = n > 0 ? sh.getRange(EXCESOS_FILA_ENC + 1, col.id, n, 1).getValues() : [];
+      const i = ids.findIndex(function(r) { return String(r[0]).trim() === id; });
+      if (i < 0) return { error: 'No se encontró el exceso ' + id + ' en la hoja' };
+      fila = EXCESOS_FILA_ENC + 1 + i;
+    }
+
+    function celda(k) { return col[k] ? sh.getRange(fila, col[k]).getDisplayValue() : ''; }
+    if (!excesosPuedeDecidir_(usuario, celda('jefe'), celda('correoKam'))) {
+      return { error: 'Solo el jefe de este móvil (' + (celda('jefe') || 'sin asignar') + ') o gerencia pueden verificar este exceso' };
+    }
+    const coord = parseLatLng(celda('coord'));
+    if (!coord) return { error: 'Este exceso no tiene coordenadas GPS: no se puede ubicar en el mapa' };
+
+    const texto = resultado === 'Letrero' ? 'Letrero ' + limite + ' km/h' : resultado;
+    if (col.senal) sh.getRange(fila, col.senal).setValue(texto);
+    if (col.limSenal) sh.getRange(fila, col.limSenal).setValue(limite == null ? '' : limite);
+
+    const ahora = new Date();
+    const quien = usuario.nombre || usuario.email || '';
+    const registro = [ahora, coord[0], coord[1], celda('ubic'), resultado, limite == null ? '' : limite,
+      excesosNum_(celda('lim')), excesosNum_(celda('limOsm')), id, celda('patente'), quien, comentario];
+
+    // Una verificación por exceso: si ya existía, se reemplaza.
+    const hl = hojaLimitesVerificados_(true);
+    let filaL = 0;
+    if (hl.getLastRow() >= 2) {
+      const idsL = hl.getRange(2, 9, hl.getLastRow() - 1, 1).getValues();
+      const j = idsL.findIndex(function(r) { return String(r[0]).trim() === id; });
+      if (j >= 0) filaL = j + 2;
+    }
+    if (filaL) hl.getRange(filaL, 1, 1, registro.length).setValues([registro]);
+    else hl.appendRow(registro);
+    hl.getRange(filaL || hl.getLastRow(), 1).setNumberFormat('dd/MM/yyyy HH:mm');
+    SpreadsheetApp.flush();
+
+    return {
+      ok: true, id: id, fila: fila, senal: texto, limSenal: limite,
+      verificado: {
+        fecha: Utilities.formatDate(ahora, 'America/Santiago', 'dd/MM/yyyy HH:mm'),
+        lat: coord[0], lng: coord[1], ubic: registro[3], resultado: resultado, limite: limite,
+        limOrvis: registro[6], limOsm: registro[7], id: id, patente: registro[9], por: quien, comentario: comentario
+      }
     };
   } finally {
     lock.releaseLock();
