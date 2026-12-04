@@ -20,6 +20,108 @@
 <style>
 /* fondo de mapa en tono gris claro */
 #mapLeaflet .leaflet-tile-pane,#gpsMapLeaflet .leaflet-tile-pane{filter:grayscale(1) brightness(1.08) contrast(.9)}
+/* ── Excesos de velocidad ───────────────────────────────────────────── */
+.ex-tab-cnt:empty{display:none}
+.ex-tab-cnt{display:inline-block;min-width:18px;padding:0 6px;margin-left:4px;border-radius:10px;background:var(--danger-fg);color:#fff;font-size:11px;font-weight:600;line-height:18px;text-align:center}
+.ex-kpi-grid{grid-template-columns:repeat(4,1fr)}
+.ex-grid{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:14px;align-items:start}
+.ex-grid>*{min-width:0}
+.panel.ex-list-panel{padding:0;overflow:hidden}
+.ex-list-head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:0.5px solid var(--border);font-size:14px;font-weight:500}
+.ex-list-cnt{font-size:12px;color:var(--text-3);font-weight:400}
+.ex-lista{max-height:720px;overflow-y:auto}
+.ex-item{display:grid;grid-template-columns:8px 1fr auto;gap:10px;align-items:center;padding:10px 16px;border-bottom:0.5px solid var(--border);cursor:pointer}
+.ex-item:hover{background:var(--surface-2)}
+.ex-item.sel{background:var(--info-bg);box-shadow:inset 3px 0 0 var(--info-fg)}
+.ex-item-dot{width:8px;height:8px;border-radius:50%}
+.ex-item-tit{font-size:13.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ex-item-sub{font-size:12px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ex-item-exc{text-align:right;font-size:14px;font-weight:600;color:var(--danger-fg);white-space:nowrap}
+.ex-item-exc small{display:block;font-size:11px;font-weight:500}
+.ex-det-panel{min-height:400px}
+.ex-det-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.ex-det-tit{font-size:18px;font-weight:600}
+.ex-det-sub{font-size:13px;color:var(--text-2);margin-top:2px}
+.ex-vel{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.ex-vel>div{background:var(--surface-2);border-radius:10px;padding:10px 12px}
+.ex-vel-lab{font-size:11px;color:var(--text-2);text-transform:uppercase;letter-spacing:.3px}
+.ex-vel-num{font-size:26px;font-weight:700;line-height:1.2}
+.ex-vel-num small{font-size:13px;font-weight:500;color:var(--text-3)}
+.ex-det-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.ex-mapa{height:260px;border-radius:10px;overflow:hidden;border:0.5px solid var(--border);background:var(--surface-2)}
+.ex-mapa .leaflet-tile-pane{filter:grayscale(1) brightness(1.08) contrast(.9)}
+.ex-mapa-vacio{display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;color:var(--text-3);font-size:13px}
+.ex-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.ex-links a{font-size:12.5px;padding:5px 10px;border-radius:6px;border:0.5px solid var(--border-2);color:var(--text);text-decoration:none;background:var(--surface)}
+.ex-links a:hover{background:var(--surface-2)}
+.ex-datos{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px;align-content:start;margin:0}
+.ex-datos dt{color:var(--text-3)}
+.ex-datos dd{margin:0;color:var(--text)}
+.ex-ctx{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+.ex-ctx-row{font-size:13px;padding:8px 12px;border-radius:8px;background:var(--surface-2)}
+.ex-ctx-row b{font-weight:600}
+.ex-hist{font-size:12.5px;color:var(--text-2);margin-top:4px;padding-left:18px}
+.ex-evid summary{cursor:pointer;font-size:12.5px;color:var(--text-2);margin-top:10px}
+.ex-evid p{font-size:12px;color:var(--text-2);margin-top:6px;white-space:pre-wrap}
+.ex-decidir{margin-top:16px;padding-top:14px;border-top:0.5px solid var(--border)}
+.ex-decidir label{display:block;font-size:11px;color:var(--text-2);text-transform:uppercase;letter-spacing:.3px;margin-bottom:4px}
+.ex-decidir select,.ex-decidir input{width:100%;font-size:13.5px;padding:8px 11px;border-radius:8px;border:0.5px solid var(--border-2);background:var(--surface);color:var(--text);font-family:inherit}
+.ex-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.ex-btn{font-size:14px;font-weight:600;padding:9px 18px;border-radius:8px;border:none;cursor:pointer;font-family:inherit}
+.ex-btn:disabled{opacity:.5;cursor:default}
+.ex-btn-val{background:var(--ok-fg);color:#fff}
+.ex-btn-des{background:var(--danger-fg);color:#fff}
+.ex-btn-sec{background:var(--surface);color:var(--text-2);border:0.5px solid var(--border-2);font-weight:500}
+.ex-kbd{font-size:11px;opacity:.75;margin-left:6px;font-weight:500}
+.ex-msg{font-size:12.5px;margin-top:8px}
+.ex-estado{font-size:13px;padding:8px 12px;border-radius:8px;margin-top:12px}
+.ex-rank{width:100%;border-collapse:collapse;font-size:13px}
+.ex-rank th{text-align:left;font-size:11px;color:var(--text-2);text-transform:uppercase;letter-spacing:.3px;font-weight:500;padding:6px 8px;border-bottom:0.5px solid var(--border)}
+.ex-rank td{padding:7px 8px;border-bottom:0.5px solid var(--border)}
+@media (max-width:1000px){.ex-grid{grid-template-columns:minmax(0,1fr)}.ex-det-panel{min-height:0}.ex-lista{max-height:360px}.ex-det-cols{grid-template-columns:1fr}}
+@media (max-width:900px){.ex-kpi-grid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:520px){.ex-vel-num{font-size:20px}}
+/* vista Mapa + Street View + verificación de límites */
+.ex-vista{display:inline-flex;border:0.5px solid var(--border-2);border-radius:8px;overflow:hidden}
+.ex-vista button{font-size:13px;padding:6px 14px;border:none;background:var(--surface);color:var(--text-2);cursor:pointer;font-family:inherit}
+.ex-vista button.active{background:var(--info-bg);color:var(--info-fg);font-weight:600}
+.panel.ex-mapa-panel{display:none;padding:0;overflow:hidden;position:sticky;top:10px}
+.ex-grid.modo-mapa{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+.ex-grid.modo-mapa .ex-mapa-panel{display:block}
+.ex-grid.modo-mapa .ex-list-panel{display:none}
+.ex-mapa-grande{height:720px}
+.ex-mapa-grande .leaflet-tile-pane{filter:grayscale(1) brightness(1.08) contrast(.9)}
+.ex-leyenda{display:flex;flex-wrap:wrap;gap:6px 14px;padding:10px 14px;font-size:12px;color:var(--text-2);border-top:0.5px solid var(--border)}
+.ex-leyenda span{display:inline-flex;align-items:center;gap:5px}
+.ex-leyenda i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.ex-lim-ico{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 3px;border-radius:50%;border:2.5px solid #A32D2D;background:#fff;color:#1a1a1a;font-size:10.5px;font-weight:800;box-shadow:0 1px 3px rgba(0,0,0,.3);box-sizing:border-box}
+.ex-lim-ico.ok{border-color:#0F6E56}
+.ex-lim-ico.mal{border-color:#6d28d9;background:#EEEDFE}
+.ex-lim-ico.nd{border-color:#9ca3af;color:#6b7280}
+.ex-leyenda .ex-lim-ico{min-width:20px;height:20px;font-size:9px;border-width:2px}
+.ex-contraste{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.ex-contraste>div{border:0.5px solid var(--border-2);border-radius:10px;padding:8px 10px}
+.ex-contraste .lab{font-size:11px;color:var(--text-2);text-transform:uppercase;letter-spacing:.3px}
+.ex-contraste .val{font-size:18px;font-weight:700}
+.ex-contraste .sub{font-size:11.5px;color:var(--text-3)}
+.ex-aviso{font-size:13px;padding:9px 12px;border-radius:8px;margin-bottom:12px}
+.ex-sv{position:relative;height:300px;border-radius:10px;overflow:hidden;background:var(--surface-2);border:0.5px solid var(--border)}
+.ex-sv iframe{width:100%;height:100%;border:0;display:block}
+.ex-sv-btn{display:flex;align-items:center;justify-content:center;height:100%;width:100%;border:none;background:var(--surface-2);color:var(--text-2);font-size:14px;cursor:pointer;font-family:inherit}
+.ex-sv-btn:hover{background:var(--border)}
+.ex-verif{margin-top:14px;padding:12px;border-radius:10px;background:var(--surface-2)}
+.ex-verif-tit{font-size:13px;font-weight:600;margin-bottom:8px}
+.ex-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ex-chip{min-width:44px;font-size:13px;font-weight:600;padding:6px 10px;border-radius:20px;border:1.5px solid var(--border-2);background:var(--surface);color:var(--text);cursor:pointer;font-family:inherit}
+.ex-chip.sel{background:var(--text);color:var(--surface);border-color:var(--text)}
+.ex-chip.txt{font-weight:500}
+.ex-verif input{width:100%;margin-top:8px;font-size:13px;padding:7px 10px;border-radius:8px;border:0.5px solid var(--border-2);background:var(--surface);color:var(--text);font-family:inherit}
+@media (max-width:1000px){.ex-grid.modo-mapa{grid-template-columns:minmax(0,1fr)}.ex-mapa-grande{height:420px}}
+@media (max-width:520px){.ex-contraste .val{font-size:15px}.ex-sv{height:240px}}
+/* barra inferior con 8 botones: que ninguno empuje el ancho de la pantalla */
+.bnav-btn{min-width:0}
+.bnav-btn span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:430px){#bottom-nav .bnav-btn{font-size:10px;padding:6px 1px}}
 *{box-sizing:border-box;margin:0;padding:0}
 :root{
   --bg:#f7f6f2;--surface:#fff;--surface-2:#f1efe8;
@@ -811,6 +913,7 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
     <button class="tab" onclick="switchTab(event,'kilometros')">Kilómetros</button>
     <button class="tab" onclick="switchTab(event,'tendencias')">Tendencias</button>
     <button class="tab" onclick="switchTab(event,'flotaPanel')">Flota</button>
+    <button class="tab" onclick="switchTab(event,'excesos')">Excesos <span class="ex-tab-cnt" id="exTabCnt"></span></button>
   </div>
 
   <!-- ============= TAB: OPERACIÓN ============= -->
@@ -1504,6 +1607,74 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
 
 
 
+  <div class="tab-content" id="tab-excesos">
+    <div class="kpi-grid ex-kpi-grid">
+      <div class="kpi danger"><div class="kpi-label">Por revisar</div><div class="kpi-val" id="exKpiPend">—</div><div class="kpi-sub" id="exKpiPendSub">—</div></div>
+      <div class="kpi warn"><div class="kpi-label">Hoy</div><div class="kpi-val" id="exKpiHoy">—</div><div class="kpi-sub" id="exKpiHoySub">excesos registrados</div></div>
+      <div class="kpi ok"><div class="kpi-label">Validados</div><div class="kpi-val" id="exKpiVal">—</div><div class="kpi-sub">mes en curso</div></div>
+      <div class="kpi info"><div class="kpi-label">Desestimados</div><div class="kpi-val" id="exKpiDes">—</div><div class="kpi-sub">mes en curso</div></div>
+    </div>
+
+    <div class="panel" style="margin-bottom:14px">
+      <div class="filter-row" style="margin-bottom:0">
+        <select id="exFiltEstado" onchange="exRender()">
+          <option value="pend">Por revisar</option>
+          <option value="Validado">Validados</option>
+          <option value="Desestimado">Desestimados</option>
+          <option value="todos">Todos</option>
+        </select>
+        <select id="exFiltJefe" onchange="exRender()"></select>
+        <select id="exFiltCliente" onchange="exRender()"></select>
+        <select id="exFiltZona" onchange="exRender()">
+          <option value="">Todas las zonas</option>
+          <option value="Zona urbana">Zona urbana (≤ 50)</option>
+          <option value="Otras vías">Otras vías (60–70)</option>
+          <option value="Carretera">Carretera (≥ 80)</option>
+        </select>
+        <select id="exFiltPeriodo" onchange="exRender()">
+          <option value="todo">Todo el período</option>
+          <option value="hoy">Hoy</option>
+          <option value="7">Últimos 7 días</option>
+          <option value="mes">Mes en curso</option>
+          <option value="30">Últimos 30 días</option>
+        </select>
+        <input id="exFiltTexto" placeholder="Buscar móvil, patente, conductor, lugar..." oninput="exRender()" style="flex:1;min-width:200px" />
+        <span class="ex-vista">
+          <button type="button" class="active" id="exVistaLista" onclick="exCambiarVista('lista')">Lista</button>
+          <button type="button" id="exVistaMapa" onclick="exCambiarVista('mapa')">Mapa</button>
+        </span>
+        <button class="btn-refresh" id="exBtnRecargar" onclick="loadExcesos()">Recargar</button>
+      </div>
+    </div>
+
+    <div class="ex-grid" id="exGrid">
+      <div class="panel ex-mapa-panel">
+        <div id="exMapaGrande" class="ex-mapa-grande"></div>
+        <div class="ex-leyenda">
+          <span><i style="background:#A32D2D"></i>Por revisar</span>
+          <span><i style="background:#0F6E56"></i>Validado</span>
+          <span><i style="background:#9ca3af"></i>Desestimado</span>
+          <span><b class="ex-lim-ico ok">80</b>Verificado, igual a Orvis</span>
+          <span><b class="ex-lim-ico mal">80</b>Verificado, distinto a Orvis</span>
+          <span><b class="ex-lim-ico nd">?</b>Sin señalética / no se ve</span>
+          <span id="exMapaSinCoord" style="margin-left:auto"></span>
+        </div>
+      </div>
+      <div class="panel ex-list-panel">
+        <div class="ex-list-head"><span id="exListTitulo">Excesos</span><span class="ex-list-cnt" id="exListCnt"></span></div>
+        <div id="exLista" class="ex-lista"><div class="empty-msg" style="padding:24px;text-align:center">Cargando...</div></div>
+      </div>
+      <div class="panel ex-det-panel" id="exDetalle">
+        <div class="empty-msg" style="padding:40px;text-align:center;color:var(--text-3)">Elige un exceso de la lista para revisarlo.</div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:14px">
+      <h2>Conductores con más excesos validados <span style="font-size:12px;color:var(--text-3);font-weight:400">· según los filtros de jefe, cliente, zona y período</span></h2>
+      <div id="exRanking"></div>
+    </div>
+  </div>
+
   <div class="footer">Dashboard conectado a Google Sheets vía Apps Script · Actualización automática cada 5 min</div>
 </div>
 
@@ -1537,6 +1708,10 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
   <button class="bnav-btn" id="bnav-flotaPanel" onclick="switchTab(event,'flotaPanel')">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="6" width="15" height="11" rx="1.5"/><path d="M16 10h4l3 3.5V17h-7"/><circle cx="5.5" cy="19" r="2"/><circle cx="18" cy="19" r="2"/></svg>
     <span>Flota</span>
+  </button>
+  <button class="bnav-btn" id="bnav-excesos" onclick="switchTab(event,'excesos')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+    <span>Excesos</span>
   </button>
 </nav>
 
@@ -1699,6 +1874,7 @@ function loadData(){
     renderMondaySupervisiones();
     renderMondayPlanes();
     initNotifications();
+    if(!exData) setTimeout(loadExcesos,500);
     var ts=new Date(allData.lastUpdated||Date.now());
     var msg='Actualizado a las '+ts.toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'});
     if(fechaGlobal) msg+=' · viendo '+formatDate(fechaGlobal);
@@ -1739,8 +1915,609 @@ function switchTab(ev,name){
     if(name==='operacion'&&typeof leafletMap!=='undefined'&&leafletMap){leafletMap.invalidateSize();if(allData&&allData.unificador)renderMap();}
     if(name==='kilometros'&&allData&&!allData.kilometros){loadKilometros();}
     if(name==='flotaPanel'&&allData&&!allData.flotaPanel){loadFlotaPanel();}
+    if(name==='excesos'){if(!exData)loadExcesos();else{if(exMiniMap)exMiniMap.invalidateSize();if(exMapaG)exMapaG.invalidateSize();}}
   },250);
 }
+
+// ============================================================================
+// EXCESOS DE VELOCIDAD — bandeja de revisión
+// ============================================================================
+// Lee la hoja "Excesos de velocidad" del Unificador (vía Apps Script) y deja
+// que el jefe de cada móvil, o gerencia, marque Validado / Desestimado con su
+// motivo. La decisión se escribe en la misma hoja, junto con quién y cuándo.
+// Los datos se guardan en exData (no en allData) porque loadData() reinicia
+// allData en cada actualización automática.
+let exData = null;
+let exSelId = null;
+let exCargando = false;
+let exGuardando = false;
+let exFiltrosListos = false;
+let exMiniMap = null;
+let exVista = 'lista';
+let exMapaG = null, exCapaPuntos = null, exCapaVerif = null;
+let exSvId = null;
+let exVerifSel = null;
+const EX_OTRO_ = '__otro';
+const EX_MIOS_ = '__mios';
+
+function exEsc(v) {
+  if (v === null || v === undefined) return '';
+  return String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function exLlamar_(source, params) {
+  return new Promise(function(resolve, reject) {
+    if (IS_GAS) {
+      const r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      if (source === 'excesos') r.getExcesosVelocidad(params);
+      else if (source === 'exceso_verificar') r.verificarLimiteExceso(params);
+      else r.decidirExcesoVelocidad(params);
+    } else {
+      authFetch(source, params).then(resolve).catch(reject);
+    }
+  });
+}
+
+function loadExcesos() {
+  if (exCargando) return;
+  exCargando = true;
+  const btn = document.getElementById('exBtnRecargar');
+  if (btn) { btn.disabled = true; btn.textContent = 'Cargando…'; }
+  exLlamar_('excesos', { token: sessionToken || null })
+    .then(function(d) {
+      if (!d || d.error || d.authError) {
+        const msg = d && (d.error === 'token_invalido' || d.authError) ? 'Tu sesión expiró. Vuelve a iniciar sesión.' : ('No se pudieron cargar los excesos: ' + (d && d.error || 'sin respuesta'));
+        document.getElementById('exLista').innerHTML = '<div class="empty-msg" style="padding:24px;text-align:center;color:var(--danger-fg)">' + exEsc(msg) + '</div>';
+        return;
+      }
+      exData = d;
+      exPoblarFiltros_();
+      exRender();
+    })
+    .catch(function(err) {
+      document.getElementById('exLista').innerHTML = '<div class="empty-msg" style="padding:24px;text-align:center;color:var(--danger-fg)">' + exEsc(err && err.message ? err.message : String(err)) + '</div>';
+    })
+    .then(function() {
+      exCargando = false;
+      if (btn) { btn.disabled = false; btn.textContent = 'Recargar'; }
+    });
+}
+
+function exPoblarFiltros_() {
+  const xs = exData.excesos;
+  const unicos = k => Array.from(new Set(xs.map(x => x[k]).filter(v => v && v !== 'Sin asignación'))).sort((a, b) => a.localeCompare(b, 'es'));
+  const tieneMios = xs.some(x => x.puedeDecidir) && !exData.usuario.esGerente;
+
+  const selJ = document.getElementById('exFiltJefe');
+  const prevJ = selJ.value;
+  selJ.innerHTML = (tieneMios ? '<option value="' + EX_MIOS_ + '">Mis móviles</option>' : '') +
+    '<option value="">Todos los jefes</option>' +
+    unicos('jefe').map(j => '<option value="' + exEsc(j) + '">' + exEsc(j) + '</option>').join('') +
+    '<option value="Sin asignación">Sin asignación</option>';
+  selJ.value = exFiltrosListos ? prevJ : (tieneMios ? EX_MIOS_ : '');
+  if (selJ.selectedIndex < 0) selJ.value = '';
+
+  const selC = document.getElementById('exFiltCliente');
+  const prevC = selC.value;
+  selC.innerHTML = '<option value="">Todos los clientes</option>' +
+    unicos('cliente').map(c => '<option value="' + exEsc(c) + '">' + exEsc(c) + '</option>').join('');
+  selC.value = prevC;
+  if (selC.selectedIndex < 0) selC.value = '';
+
+  exFiltrosListos = true;
+}
+
+function exEsPendiente_(x) { return !x.decision || x.decision === 'Pendiente' || x.decision === 'En revisión'; }
+
+function exEnPeriodo_(x, per) {
+  if (per === 'todo') return true;
+  if (!x.fecha) return false;
+  const hoy = getTodayISO();
+  if (per === 'hoy') return x.fecha.slice(0, 10) === hoy;
+  if (per === 'mes') return x.fecha.slice(0, 7) === hoy.slice(0, 7);
+  const dias = parseInt(per, 10);
+  return (Date.now() - new Date(x.fecha).getTime()) <= dias * 86400000;
+}
+
+// Filtros comunes (todo menos el estado), para KPIs y ranking.
+function exFiltroBase_(x) {
+  const jefe = document.getElementById('exFiltJefe').value;
+  const cli = document.getElementById('exFiltCliente').value;
+  if (jefe === EX_MIOS_ && !x.puedeDecidir) return false;
+  if (jefe && jefe !== EX_MIOS_ && x.jefe !== jefe) return false;
+  if (cli && x.cliente !== cli) return false;
+  return true;
+}
+
+function exFiltrados_() {
+  if (!exData) return [];
+  const est = document.getElementById('exFiltEstado').value;
+  const zona = document.getElementById('exFiltZona').value;
+  const per = document.getElementById('exFiltPeriodo').value;
+  const q = normalizeStr_(document.getElementById('exFiltTexto').value);
+  return exData.excesos.filter(function(x) {
+    if (!exFiltroBase_(x)) return false;
+    if (est === 'pend' && !exEsPendiente_(x)) return false;
+    if (est !== 'pend' && est !== 'todos' && x.decision !== est) return false;
+    if (zona && (x.tipo || '').indexOf(zona) !== 0) return false;
+    if (!exEnPeriodo_(x, per)) return false;
+    if (q) {
+      const hay = normalizeStr_([x.movil, x.patente, x.conductor, x.condGps, x.ubic, x.cliente, x.jefe, x.id].join(' '));
+      if (hay.indexOf(q) < 0) return false;
+    }
+    return true;
+  }).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+}
+
+function normalizeStr_(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+}
+
+function exColorZona_(tipo) {
+  tipo = tipo || '';
+  if (tipo.indexOf('Zona urbana') === 0) return '#E8521A';
+  if (tipo.indexOf('Otras vías') === 0) return '#6d28d9';
+  if (tipo.indexOf('Carretera') === 0) return '#2563eb';
+  return 'var(--text-3)';
+}
+
+function exFechaCorta_(iso) {
+  if (!iso) return '';
+  const hoy = getTodayISO();
+  const hora = iso.slice(11, 16);
+  if (iso.slice(0, 10) === hoy) return 'Hoy ' + hora;
+  return iso.slice(8, 10) + '/' + iso.slice(5, 7) + ' ' + hora;
+}
+
+function exFechaLarga_(iso) {
+  if (!iso) return '—';
+  return iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) + ' ' + iso.slice(11, 16);
+}
+
+function exBadgeDecision_(d) {
+  const cls = d === 'Validado' ? 'badge-ok' : d === 'Desestimado' ? 'badge-sinic' : d === 'En revisión' ? 'badge-warn' : 'badge-pend';
+  return '<span class="badge ' + cls + '">' + exEsc(d || 'Pendiente') + '</span>';
+}
+
+function exRender() {
+  if (!exData) return;
+  const lista = exFiltrados_();
+  if (exSelId && !lista.some(x => x.id === exSelId)) exSelId = null;
+  if (!exSelId && lista.length && window.innerWidth > 1000 && exVista === 'lista') exSelId = lista[0].id;
+
+  const est = document.getElementById('exFiltEstado');
+  document.getElementById('exListTitulo').textContent = est.options[est.selectedIndex].text;
+  document.getElementById('exListCnt').textContent = lista.length + (lista.length === 1 ? ' exceso' : ' excesos');
+
+  const cont = document.getElementById('exLista');
+  if (!lista.length) {
+    cont.innerHTML = '<div class="empty-msg" style="padding:28px;text-align:center;color:var(--text-3)">' +
+      (est.value === 'pend' ? 'No hay excesos por revisar con estos filtros.' : 'No hay excesos con estos filtros.') + '</div>';
+  } else {
+    cont.innerHTML = lista.map(function(x) {
+      const sub = [exFechaCorta_(x.fecha), x.conductor, x.ubic].filter(Boolean).join(' · ');
+      const exc = x.exc != null ? '+' + x.exc + ' km/h' : '—';
+      const lim = (x.vel != null && x.lim != null) ? x.vel + ' en ' + x.lim : '';
+      return '<div class="ex-item' + (x.id === exSelId ? ' sel' : '') + '" data-id="' + exEsc(x.id) + '">' +
+        '<span class="ex-item-dot" style="background:' + exColorZona_(x.tipo) + '"></span>' +
+        '<div style="min-width:0"><div class="ex-item-tit">' + exEsc(x.movil || x.patente) + '</div>' +
+        '<div class="ex-item-sub">' + exEsc(sub) + '</div></div>' +
+        '<div class="ex-item-exc">' + exEsc(exc) + '<small style="color:var(--text-3)">' + exEsc(lim) + '</small>' +
+        (est.value === 'todos' ? '<small>' + exBadgeDecision_(x.decision) + '</small>' : '') + '</div></div>';
+    }).join('');
+  }
+
+  exRenderKpis_();
+  exRenderRanking_();
+  exRenderDetalle_();
+  if (exVista === 'mapa') exRenderMapaGrande_();
+}
+
+function exRenderKpis_() {
+  const base = exData.excesos.filter(exFiltroBase_);
+  const hoy = getTodayISO(), mes = hoy.slice(0, 7);
+  const pend = base.filter(exEsPendiente_);
+  document.getElementById('exKpiPend').textContent = pend.length;
+  const jefe = document.getElementById('exFiltJefe').value;
+  document.getElementById('exKpiPendSub').textContent = jefe === EX_MIOS_ ? 'de tus móviles' : (jefe ? 'de ' + jefe : 'en total');
+  const deHoy = base.filter(x => (x.fecha || '').slice(0, 10) === hoy);
+  document.getElementById('exKpiHoy').textContent = deHoy.length;
+  document.getElementById('exKpiHoySub').textContent = deHoy.filter(exEsPendiente_).length + ' sin revisar';
+  document.getElementById('exKpiVal').textContent = base.filter(x => x.decision === 'Validado' && (x.fecha || '').slice(0, 7) === mes).length;
+  document.getElementById('exKpiDes').textContent = base.filter(x => x.decision === 'Desestimado' && (x.fecha || '').slice(0, 7) === mes).length;
+
+  // Contador en la pestaña: lo que este usuario tiene por decidir.
+  const mios = exData.excesos.filter(x => x.puedeDecidir && exEsPendiente_(x)).length;
+  document.getElementById('exTabCnt').textContent = mios ? (mios > 99 ? '99+' : mios) : '';
+}
+
+function exRenderRanking_() {
+  const zona = document.getElementById('exFiltZona').value;
+  const per = document.getElementById('exFiltPeriodo').value;
+  const val = exData.excesos.filter(x => x.decision === 'Validado' && exFiltroBase_(x) &&
+    (!zona || (x.tipo || '').indexOf(zona) === 0) && exEnPeriodo_(x, per));
+  const por = {};
+  val.forEach(function(x) {
+    const k = x.conductor || 'Sin conductor identificado';
+    const r = por[k] || (por[k] = { conductor: k, n: 0, urb: 0, otras: 0, max: 0, ultimo: '', movil: x.movil });
+    r.n++;
+    if ((x.tipo || '').indexOf('Zona urbana') === 0) r.urb++; else r.otras++;
+    if ((x.exc || 0) > r.max) r.max = x.exc;
+    if ((x.fecha || '') > r.ultimo) { r.ultimo = x.fecha; r.movil = x.movil; }
+  });
+  const filas = Object.values(por).sort((a, b) => b.n - a.n || b.max - a.max).slice(0, 10);
+  const cont = document.getElementById('exRanking');
+  if (!filas.length) { cont.innerHTML = '<div class="empty-msg" style="color:var(--text-3);font-size:13px">No hay excesos validados con estos filtros.</div>'; return; }
+  cont.innerHTML = '<div class="tabla-wrap"><table class="ex-rank"><thead><tr><th>#</th><th>Conductor</th><th>Último móvil</th><th>Validados</th><th>Zona urbana</th><th>Otras vías</th><th>Mayor exceso</th><th>Último</th></tr></thead><tbody>' +
+    filas.map((r, i) => '<tr><td>' + (i + 1) + '</td><td><b>' + exEsc(r.conductor) + '</b></td><td>' + exEsc(r.movil) + '</td><td>' + r.n + '</td><td>' + r.urb + '</td><td>' + r.otras + '</td><td style="color:var(--danger-fg);font-weight:600">+' + r.max + ' km/h</td><td>' + exEsc(exFechaLarga_(r.ultimo)) + '</td></tr>').join('') +
+    '</tbody></table></div>';
+}
+
+// Distancia en metros entre dos puntos [lat, lng].
+function exDistM_(a, b) {
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (b[0] - a[0]) * r, dLng = (b[1] - a[1]) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+// Verificación propia del exceso, o la más cercana (≤ EX_RADIO_M) hecha en otro exceso.
+const EX_RADIO_M = 150;
+function exVerificacion_(x) {
+  const vs = (exData && exData.verificados) || [];
+  const propia = vs.find(v => v.id === x.id);
+  if (propia) return Object.assign({ distancia: 0, propia: true }, propia);
+  if (!x.coord) return null;
+  let mejor = null;
+  vs.forEach(function(v) {
+    const d = exDistM_(x.coord, [v.lat, v.lng]);
+    if (d <= EX_RADIO_M && (!mejor || d < mejor.distancia)) mejor = Object.assign({ distancia: Math.round(d), propia: false }, v);
+  });
+  return mejor;
+}
+
+function exUrlStreetView_(c) {
+  return 'https://www.google.com/maps/embed?origin=mfe&pb=!6m6!1m5!2m2!1d' + c[0] + '!2d' + c[1] + '!4f0!5f1&hl=es';
+}
+
+function exAbrirStreetView() { exSvId = exSelId; exRenderDetalle_(); }
+
+function exRenderDetalle_() {
+  const cont = document.getElementById('exDetalle');
+  if (exMiniMap) { exMiniMap.remove(); exMiniMap = null; }
+  const x = exData && exSelId ? exData.excesos.find(e => e.id === exSelId) : null;
+  if (!x) {
+    cont.innerHTML = '<div class="empty-msg" style="padding:40px;text-align:center;color:var(--text-3)">' +
+      (exVista === 'mapa' ? 'Elige un punto del mapa para revisarlo.' : 'Elige un exceso de la lista para revisarlo.') + '</div>';
+    return;
+  }
+
+  const ll = x.coord ? x.coord[0] + ',' + x.coord[1] : '';
+  const urlMapa = ll ? 'https://www.google.com/maps?q=' + ll : (x.ubic ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(x.ubic) : '');
+  const urlSV = ll ? 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' + ll : '';
+  const verSV = !!x.coord && (exVista === 'mapa' || exSvId === x.id);
+
+  // Contraste de límites: Orvis (lo que usó la alerta) · OSM · verificado por el equipo.
+  const ver = exVerificacion_(x);
+  const verLim = ver && ver.resultado === 'Letrero' ? ver.limite : null;
+  const verVal = !ver ? '—' : ver.resultado === 'Letrero' ? ver.limite + ' km/h' : ver.resultado;
+  const verSub = !ver ? 'sin verificar' : (ver.propia ? 'en este punto' : 'a ' + ver.distancia + ' m') + (ver.por ? ' · ' + ver.por : '');
+  const contraste = '<div class="ex-contraste">' +
+    '<div><div class="lab">Orvis</div><div class="val">' + exEsc(x.lim != null ? x.lim + ' km/h' : '—') + '</div><div class="sub">límite que usó la alerta</div></div>' +
+    '<div><div class="lab">OpenStreetMap</div><div class="val">' + exEsc(x.limOsm != null ? x.limOsm + ' km/h' : '—') + '</div><div class="sub">' + exEsc(x.limOsm != null ? (x.nombreViaOsm || 'límite oficial') : 'sin dato') + '</div></div>' +
+    '<div style="' + (verLim != null && x.lim != null && verLim !== x.lim ? 'border-color:#6d28d9;background:var(--purple-bg)' : verLim != null ? 'border-color:var(--ok-fg)' : '') + '"><div class="lab">Verificado</div><div class="val">' + exEsc(verVal) + '</div><div class="sub">' + exEsc(verSub) + '</div></div>' +
+    '</div>';
+
+  let aviso = '';
+  if (verLim != null && x.lim != null && x.vel != null) {
+    if (verLim === x.lim) {
+      aviso = '<div class="ex-aviso" style="background:var(--ok-bg);color:var(--ok-fg)">El letrero confirma el límite de Orvis (' + x.lim + ' km/h).</div>';
+    } else {
+      const real = x.vel - verLim;
+      aviso = '<div class="ex-aviso" style="background:var(--purple-bg);color:var(--purple-fg)">El letrero dice <b>' + verLim + ' km/h</b> y Orvis usó ' + x.lim + ' km/h. ' +
+        (real <= 0 ? 'A ' + x.vel + ' km/h <b>no hubo exceso</b>: probablemente no corresponde.' : 'Con el límite real, el exceso es <b>+' + real + ' km/h</b>' + (real <= 11 ? ', dentro de la tolerancia de Orvis (11 km/h): probablemente no corresponde.' : '.')) + '</div>';
+    }
+  } else if (ver && ver.resultado === 'Sin señalética') {
+    aviso = '<div class="ex-aviso" style="background:var(--warn-bg);color:var(--warn-fg)">' + (ver.propia ? 'Aquí' : 'A ' + ver.distancia + ' m') + ' se verificó que <b>no hay señalética</b> de velocidad.</div>';
+  }
+
+  // Otros excesos del mismo conductor (para contexto).
+  const otros = x.conductor ? exData.excesos.filter(e => e.id !== x.id && e.conductor === x.conductor)
+    .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')) : [];
+  const otrosVal = otros.filter(e => e.decision === 'Validado').length;
+
+  let ctx = '';
+  if (x.iaVeredicto) ctx += '<div class="ex-ctx-row"><b>Sugerencia IA (sin foto):</b> ' + exEsc(x.iaVeredicto) + (x.iaJust ? '<div style="color:var(--text-2);margin-top:3px">' + exEsc(x.iaJust) + '</div>' : '') + '</div>';
+  ctx += '<div class="ex-ctx-row"><b>Historial de ' + exEsc(x.conductor || 'este conductor') + ':</b> ' +
+    (otros.length ? otros.length + ' otro' + (otros.length === 1 ? '' : 's') + ' exceso' + (otros.length === 1 ? '' : 's') + ' registrado' + (otros.length === 1 ? '' : 's') + ', ' + otrosVal + ' validado' + (otrosVal === 1 ? '' : 's') : 'sin otros excesos registrados') +
+    (otros.length ? '<ul class="ex-hist">' + otros.slice(0, 5).map(e => '<li>' + exEsc(exFechaLarga_(e.fecha)) + ' · +' + exEsc(e.exc) + ' km/h · ' + exEsc(e.ubic || e.movil) + ' · ' + exEsc(e.decision) + '</li>').join('') + '</ul>' : '') + '</div>';
+
+  // Verificación del letrero (solo con coordenadas y permiso).
+  let verif = '';
+  if (x.coord && x.puedeDecidir) {
+    const propia = ver && ver.propia ? ver : null;
+    if (!exVerifSel || exVerifSel.id !== x.id) {
+      exVerifSel = { id: x.id, resultado: propia ? propia.resultado : '', limite: propia ? propia.limite : null };
+    }
+    const chip = (res, lim, txt) => {
+      const sel = exVerifSel.resultado === res && (res !== 'Letrero' || exVerifSel.limite === lim);
+      return '<button type="button" class="ex-chip' + (res !== 'Letrero' ? ' txt' : '') + (sel ? ' sel' : '') + '" onclick="exElegirVerif(\'' + res + '\',' + (lim == null ? 'null' : lim) + ')">' + txt + '</button>';
+    };
+    verif = '<div class="ex-verif"><div class="ex-verif-tit">¿Qué límite muestra el letrero en Street View?</div>' +
+      '<div class="ex-chips">' + [20, 30, 40, 50, 60, 70, 80, 90, 100, 120].map(n => chip('Letrero', n, n)).join('') +
+      chip('Sin señalética', null, 'Sin señalética') + chip('No se ve', null, 'No se ve') + '</div>' +
+      '<input id="exVerifComent" maxlength="500" placeholder="Comentario (opcional): p. ej. letrero 200 m antes, en sentido contrario…" value="' + exEsc(propia ? propia.comentario : '') + '" />' +
+      '<div class="ex-btns" style="margin-top:8px"><button class="ex-btn ex-btn-sec" style="font-weight:600" id="exVerifBtn" onclick="exVerificar()">Guardar verificación</button>' +
+      '<span class="ex-msg" id="exVerifMsg" style="color:var(--text-3);margin:0">' + (propia ? 'Verificado por ' + exEsc(propia.por) + ' el ' + exEsc(propia.fecha) : 'Queda guardado en la hoja «Límites verificados» y sirve para los próximos excesos en este tramo.') + '</span></div></div>';
+  }
+
+  let estado = '';
+  if (!exEsPendiente_(x) || x.revisadoPor) {
+    const bg = x.decision === 'Validado' ? 'var(--ok-bg)' : x.decision === 'Desestimado' ? 'var(--surface-2)' : 'var(--warn-bg)';
+    estado = '<div class="ex-estado" style="background:' + bg + '"><b>' + exEsc(x.decision) + '</b>' +
+      (x.revisadoPor ? ' por ' + exEsc(x.revisadoPor) : '') + (x.fechaRevision ? ' el ' + exEsc(x.fechaRevision) : '') +
+      (x.motivo ? '<div style="margin-top:3px;color:var(--text-2)">Motivo: ' + exEsc(x.motivo) + '</div>' : '') + '</div>';
+  }
+
+  let decidir = '';
+  if (x.puedeDecidir) {
+    const motivos = (exData.motivos || []);
+    const enLista = x.motivo && motivos.indexOf(x.motivo) >= 0;
+    const otro = x.motivo && !enLista;
+    decidir = '<div class="ex-decidir">' +
+      '<label for="exMotivo">Motivo / descargo</label>' +
+      '<select id="exMotivo" onchange="exMotivoCambio()">' +
+      '<option value="">Elige un motivo…</option>' +
+      motivos.map(m => '<option value="' + exEsc(m) + '"' + (m === x.motivo ? ' selected' : '') + '>' + exEsc(m) + '</option>').join('') +
+      '<option value="' + EX_OTRO_ + '"' + (otro ? ' selected' : '') + '>✎ Escribir otro motivo…</option></select>' +
+      '<input id="exMotivoOtro" placeholder="Escribe el motivo" maxlength="500" style="margin-top:8px;display:' + (otro ? 'block' : 'none') + '" value="' + (otro ? exEsc(x.motivo) : '') + '" />' +
+      '<div class="ex-btns">' +
+      '<button class="ex-btn ex-btn-val" onclick="exDecidir(\'Validado\')">Validar<span class="ex-kbd">V</span></button>' +
+      '<button class="ex-btn ex-btn-des" onclick="exDecidir(\'Desestimado\')">Desestimar<span class="ex-kbd">D</span></button>' +
+      (x.decision !== 'En revisión' ? '<button class="ex-btn ex-btn-sec" onclick="exDecidir(\'En revisión\')">Dejar en revisión</button>' : '') +
+      (!exEsPendiente_(x) || x.decision === 'En revisión' ? '<button class="ex-btn ex-btn-sec" onclick="exDecidir(\'Pendiente\')">Volver a pendiente</button>' : '') +
+      '</div><div class="ex-msg" id="exMsg" style="color:var(--text-3)">Para desestimar hay que indicar el motivo. Sin motivo, la hoja marca el registro como "Falta motivo / descargo".</div></div>';
+  } else {
+    decidir = '<div class="ex-decidir"><div class="ex-msg" style="color:var(--text-3)">Solo ' + exEsc(x.jefe && x.jefe !== 'Sin asignación' ? x.jefe : 'el jefe del móvil') + ' o gerencia pueden decidir o verificar este exceso.</div></div>';
+  }
+
+  let visual;
+  if (!x.coord) visual = '<div class="ex-mapa ex-mapa-vacio">Este registro no trae coordenadas GPS.<br>' + exEsc(x.ubic || '') + '</div>';
+  else if (verSV) visual = '<div class="ex-sv"><iframe src="' + exUrlStreetView_(x.coord) + '" allowfullscreen loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Street View del exceso"></iframe></div>';
+  else visual = '<div class="ex-mapa" id="exMapa"></div>';
+
+  cont.innerHTML =
+    '<div class="ex-det-head"><div><div class="ex-det-tit">' + exEsc(x.movil || x.patente) + '</div>' +
+    '<div class="ex-det-sub">' + exEsc([x.patente, x.cliente, x.jefe ? 'Jefe: ' + x.jefe : ''].filter(Boolean).join(' · ')) + '</div></div>' +
+    '<div>' + exBadgeDecision_(x.decision) + '</div></div>' +
+    '<div class="ex-vel">' +
+    '<div><div class="ex-vel-lab">Velocidad</div><div class="ex-vel-num">' + exEsc(x.vel != null ? x.vel : '—') + ' <small>km/h</small></div></div>' +
+    '<div><div class="ex-vel-lab">Límite según Orvis</div><div class="ex-vel-num">' + exEsc(x.lim != null ? x.lim : '—') + ' <small>km/h</small></div></div>' +
+    '<div style="background:var(--danger-bg)"><div class="ex-vel-lab">Exceso</div><div class="ex-vel-num" style="color:var(--danger-fg)">' + exEsc(x.exc != null ? '+' + x.exc : '—') + ' <small>km/h</small></div></div>' +
+    '</div>' +
+    contraste + aviso +
+    (verSV ? visual + verif : '') +
+    '<div class="ex-det-cols" style="margin-top:' + (verSV ? '14px' : '0') + '"><div>' +
+    (verSV ? '' : visual) +
+    '<div class="ex-links">' + (x.coord && !verSV ? '<a href="javascript:void(0)" onclick="exAbrirStreetView()">📷 Ver Street View aquí</a>' : '') +
+    (urlSV ? '<a href="' + urlSV + '" target="_blank" rel="noopener">↗ Street View en Google Maps</a>' : '') +
+    (urlMapa ? '<a href="' + urlMapa + '" target="_blank" rel="noopener">📍 Google Maps</a>' : '') + '</div></div>' +
+    '<dl class="ex-datos">' +
+    '<dt>Fecha y hora</dt><dd>' + exEsc(exFechaLarga_(x.fecha)) + '</dd>' +
+    '<dt>Duración</dt><dd>' + exEsc(x.duracion || '—') + (x.velMax != null ? ' · máxima ' + exEsc(x.velMax) + ' km/h' : '') + '</dd>' +
+    '<dt>Zona</dt><dd><span style="color:' + exColorZona_(x.tipo) + ';font-weight:600">' + exEsc(x.tipo || '—') + '</span></dd>' +
+    '<dt>Lugar</dt><dd>' + exEsc(x.ubic || '—') + '</dd>' +
+    '<dt>Conductor</dt><dd>' + exEsc(x.conductor || '—') + (x.titular && x.titular !== 'Sin inicio de ruta' ? ' <span class="badge ' + (x.titular === 'Titular' ? 'badge-titular' : 'badge-reemplazo') + '">' + exEsc(x.titular) + '</span>' : '') +
+    (x.condInicio === 'Sin inicio de ruta' ? '<div style="font-size:12px;color:var(--warn-fg)">Sin inicio de ruta ese día: confirmar quién manejaba</div>' : '') + '</dd>' +
+    (x.condGps && x.condGps !== x.conductor ? '<dt>Conductor según GPS</dt><dd>' + exEsc(x.condGps) + '</dd>' : '') +
+    '<dt>Control</dt><dd>' + exEsc(x.control || '—') + '</dd>' +
+    '<dt>ID</dt><dd style="font-size:11.5px;color:var(--text-3)">' + exEsc(x.id) + '</dd>' +
+    '</dl></div>' +
+    (verSV ? '' : verif) +
+    '<div class="ex-ctx">' + ctx + '</div>' +
+    (x.evidencia ? '<details class="ex-evid"><summary>Evidencia GPS / alerta</summary><p>' + exEsc(x.evidencia) + '</p></details>' : '') +
+    estado + decidir;
+
+  if (x.coord && !verSV && typeof L !== 'undefined') {
+    exMiniMap = L.map('exMapa', { zoomControl: true, attributionControl: true }).setView(x.coord, 16);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(exMiniMap);
+    L.circleMarker(x.coord, { radius: 9, color: '#fff', weight: 2, fillColor: '#A32D2D', fillOpacity: 1 }).addTo(exMiniMap)
+      .bindTooltip(exEsc((x.vel != null ? x.vel + ' km/h' : '') + (x.lim != null ? ' en vía de ' + x.lim : '')));
+  }
+}
+
+function exElegirVerif(resultado, limite) {
+  if (!exVerifSel) return;
+  exVerifSel.resultado = resultado;
+  exVerifSel.limite = limite;
+  document.querySelectorAll('#exDetalle .ex-chip').forEach(function(b) {
+    const t = b.textContent.trim();
+    b.classList.toggle('sel', resultado === 'Letrero' ? t === String(limite) : t === resultado);
+  });
+}
+
+function exVerificar() {
+  if (exGuardando || !exData || !exSelId || !exVerifSel || exVerifSel.id !== exSelId) return;
+  const x = exData.excesos.find(e => e.id === exSelId);
+  const msg = document.getElementById('exVerifMsg');
+  if (!exVerifSel.resultado) { msg.style.color = 'var(--danger-fg)'; msg.textContent = 'Elige el límite del letrero, "Sin señalética" o "No se ve".'; return; }
+  const comentario = (document.getElementById('exVerifComent').value || '').trim();
+  exGuardando = true;
+  document.getElementById('exVerifBtn').disabled = true;
+  msg.style.color = 'var(--text-3)';
+  msg.textContent = 'Guardando…';
+  exLlamar_('exceso_verificar', { token: sessionToken || null, id: x.id, fila: x.fila, resultado: exVerifSel.resultado, limite: exVerifSel.limite == null ? '' : exVerifSel.limite, comentario: comentario })
+    .then(function(r) {
+      if (!r || r.error) throw new Error(r && r.error === 'token_invalido' ? 'Tu sesión expiró. Vuelve a iniciar sesión.' : (r && r.error) || 'Sin respuesta del servidor');
+      x.senal = r.senal; x.limSenal = r.limSenal; x.fila = r.fila;
+      exData.verificados = (exData.verificados || []).filter(v => v.id !== x.id).concat([r.verificado]);
+      exRenderDetalle_();
+      if (exVista === 'mapa') exRenderMapaGrande_();
+    })
+    .catch(function(err) {
+      msg.style.color = 'var(--danger-fg)';
+      msg.textContent = 'No se guardó: ' + (err && err.message ? err.message : String(err));
+      document.getElementById('exVerifBtn').disabled = false;
+    })
+    .then(function() { exGuardando = false; });
+}
+
+// ── Vista Mapa ──────────────────────────────────────────────────────────────
+function exCambiarVista(v) {
+  exVista = v;
+  document.getElementById('exVistaLista').classList.toggle('active', v === 'lista');
+  document.getElementById('exVistaMapa').classList.toggle('active', v === 'mapa');
+  document.getElementById('exGrid').classList.toggle('modo-mapa', v === 'mapa');
+  exRender();
+}
+
+function exColorDecision_(d) {
+  if (d === 'Validado') return '#0F6E56';
+  if (d === 'Desestimado') return '#9ca3af';
+  return '#A32D2D';
+}
+
+function exRenderMapaGrande_() {
+  if (typeof L === 'undefined') return;
+  if (!exMapaG) {
+    exMapaG = L.map('exMapaGrande', { center: [-35.5, -71.5], zoom: 5, minZoom: 4, maxZoom: 19 });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(exMapaG);
+    exCapaVerif = L.layerGroup().addTo(exMapaG);
+    exCapaPuntos = L.layerGroup().addTo(exMapaG);
+  }
+  setTimeout(function() { exMapaG.invalidateSize(); }, 50);
+  exCapaPuntos.clearLayers();
+  exCapaVerif.clearLayers();
+
+  const lista = exFiltrados_();
+  const conCoord = lista.filter(x => x.coord);
+  const sinCoord = lista.length - conCoord.length;
+  document.getElementById('exMapaSinCoord').textContent = sinCoord ? sinCoord + ' sin coordenadas (solo en la lista)' : '';
+
+  (exData.verificados || []).forEach(function(v) {
+    const cls = v.resultado !== 'Letrero' ? 'nd' : (v.limOrvis != null && v.limOrvis !== v.limite ? 'mal' : 'ok');
+    const txt = v.resultado === 'Letrero' ? v.limite : '?';
+    L.marker([v.lat, v.lng], {
+      icon: L.divIcon({ className: '', html: '<b class="ex-lim-ico ' + cls + '">' + txt + '</b>', iconSize: [24, 24], iconAnchor: [12, 12] }),
+      zIndexOffset: -100
+    }).addTo(exCapaVerif).bindTooltip(exEsc((v.resultado === 'Letrero' ? 'Letrero ' + v.limite + ' km/h' : v.resultado) +
+      (v.limOrvis != null ? ' · Orvis ' + v.limOrvis : '') + ' · ' + v.por + ' ' + v.fecha + (v.comentario ? ' · ' + v.comentario : '')));
+  });
+
+  conCoord.forEach(function(x) {
+    const sel = x.id === exSelId;
+    L.circleMarker(x.coord, {
+      radius: sel ? 10 : 6, color: sel ? '#1a1a1a' : '#fff', weight: sel ? 3 : 1.5,
+      fillColor: exColorDecision_(x.decision), fillOpacity: 0.95
+    }).addTo(exCapaPuntos)
+      .bindTooltip(exEsc((x.movil || x.patente) + ' · ' + (x.vel != null ? x.vel : '?') + ' en ' + (x.lim != null ? x.lim : '?') + ' km/h · ' + exFechaCorta_(x.fecha)))
+      .on('click', function() { exSeleccionar_(x.id); });
+  });
+
+  const sel = conCoord.find(x => x.id === exSelId);
+  if (sel) exMapaG.setView(sel.coord, Math.max(exMapaG.getZoom(), 15));
+  else if (conCoord.length) exMapaG.fitBounds(L.latLngBounds(conCoord.map(x => x.coord)).pad(0.15), { maxZoom: 14 });
+}
+
+function exMotivoCambio() {
+  const sel = document.getElementById('exMotivo');
+  const inp = document.getElementById('exMotivoOtro');
+  inp.style.display = sel.value === EX_OTRO_ ? 'block' : 'none';
+  if (sel.value === EX_OTRO_) inp.focus();
+}
+
+function exMotivoActual_() {
+  const sel = document.getElementById('exMotivo');
+  if (!sel) return '';
+  if (sel.value === EX_OTRO_) return document.getElementById('exMotivoOtro').value.trim();
+  return sel.value;
+}
+
+function exDecidir(decision) {
+  if (exGuardando || !exData || !exSelId) return;
+  const x = exData.excesos.find(e => e.id === exSelId);
+  if (!x || !x.puedeDecidir) return;
+  const motivo = decision === 'Pendiente' ? '' : exMotivoActual_();
+  const msg = document.getElementById('exMsg');
+  if (decision === 'Desestimado' && !motivo) {
+    msg.style.color = 'var(--danger-fg)';
+    msg.textContent = 'Indica el motivo para desestimar.';
+    document.getElementById('exMotivo').focus();
+    return;
+  }
+
+  // Posición actual en la lista, para seguir con el siguiente al terminar.
+  const antes = exFiltrados_();
+  const pos = antes.findIndex(e => e.id === x.id);
+
+  exGuardando = true;
+  document.querySelectorAll('#exDetalle .ex-btn').forEach(b => b.disabled = true);
+  msg.style.color = 'var(--text-3)';
+  msg.textContent = 'Guardando en la hoja…';
+
+  exLlamar_('exceso_decidir', { token: sessionToken || null, id: x.id, fila: x.fila, decision: decision, motivo: motivo })
+    .then(function(r) {
+      if (!r || r.error) throw new Error(r && r.error === 'token_invalido' ? 'Tu sesión expiró. Vuelve a iniciar sesión.' : (r && r.error) || 'Sin respuesta del servidor');
+      x.decision = r.decision;
+      x.motivo = r.motivo;
+      x.revisadoPor = r.revisadoPor;
+      x.fechaRevision = r.fechaRevision;
+      x.fila = r.fila;
+      if (r.control) x.control = r.control;
+      const despues = exFiltrados_();
+      if (!despues.some(e => e.id === x.id)) {
+        // Salió de la lista (p. ej. ya no está "por revisar"): pasar al siguiente.
+        const sig = despues[Math.min(pos, despues.length - 1)];
+        exSelId = sig ? sig.id : null;
+      }
+      exRender();
+      exScrollSel_();
+    })
+    .catch(function(err) {
+      msg.style.color = 'var(--danger-fg)';
+      msg.textContent = 'No se guardó: ' + (err && err.message ? err.message : String(err));
+      document.querySelectorAll('#exDetalle .ex-btn').forEach(b => b.disabled = false);
+    })
+    .then(function() { exGuardando = false; });
+}
+
+function exSeleccionar_(id, desdeTeclado) {
+  exSelId = id;
+  document.querySelectorAll('#exLista .ex-item').forEach(el => el.classList.toggle('sel', el.getAttribute('data-id') === id));
+  exRenderDetalle_();
+  if (exVista === 'mapa') exRenderMapaGrande_();
+  exScrollSel_();
+  if (!desdeTeclado && window.innerWidth <= 1000) document.getElementById('exDetalle').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function exScrollSel_() {
+  const el = document.querySelector('#exLista .ex-item.sel');
+  if (el) el.scrollIntoView({ block: 'nearest' });
+}
+
+document.addEventListener('click', function(ev) {
+  const it = ev.target.closest && ev.target.closest('#exLista .ex-item');
+  if (it) exSeleccionar_(it.getAttribute('data-id'));
+});
+
+// Atajos: V validar · D desestimar · ↓/J siguiente · ↑/K anterior.
+document.addEventListener('keydown', function(ev) {
+  const tab = document.getElementById('tab-excesos');
+  if (!tab || !tab.classList.contains('active') || !exData) return;
+  const tag = (ev.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'select' || tag === 'textarea' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const k = ev.key.toLowerCase();
+  if (k === 'v') { ev.preventDefault(); exDecidir('Validado'); return; }
+  if (k === 'd') { ev.preventDefault(); exDecidir('Desestimado'); return; }
+  if (k === 'arrowdown' || k === 'j' || k === 'arrowup' || k === 'k') {
+    const lista = exFiltrados_();
+    if (!lista.length) return;
+    ev.preventDefault();
+    let i = lista.findIndex(e => e.id === exSelId);
+    i = (k === 'arrowdown' || k === 'j') ? Math.min(i + 1, lista.length - 1) : Math.max(i - 1, 0);
+    exSeleccionar_(lista[i].id, true);
+  }
+});
 
 function loadKilometros(){
   const onOk=function(d){if(d&&d.kilometros){if(!allData)allData={};allData.kilometros=d.kilometros;if(typeof renderKilometros==='function')renderKilometros();}};
