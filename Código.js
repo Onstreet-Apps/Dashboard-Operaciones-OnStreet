@@ -236,6 +236,15 @@ function doGet(e) {
         lastUpdated: new Date().toISOString()
       };
 
+    } else if (source === 'excesos') {
+      result = getExcesosVelocidad({ token: params.token || null });
+
+    } else if (source === 'exceso_decidir') {
+      result = decidirExcesoVelocidad({
+        token: params.token || null, id: params.id || '', fila: params.fila || '',
+        decision: params.decision || '', motivo: params.motivo || ''
+      });
+
     } else if (source === 'flota_mes_update') {
       result = actualizarFlotaMes({ token: params.token || null, fila: params.fila || null, mes: params.mes || null, valor: params.valor || '' });
 
@@ -4742,4 +4751,229 @@ function inicializarHojaUsuarios() {
     Logger.log('Cabeceras escritas.');
   }
   Logger.log('Listo. Agrega tu usuario admin directamente en la hoja con Estado = activo y Rol = admin.');
+}
+
+// ============================================================================
+// EXCESOS DE VELOCIDAD — bandeja de revisión (Unificador › "Excesos de velocidad")
+// ============================================================================
+// La hoja la llena el script del Unificador (alertas Orvis en tiempo real +
+// auditorías). Acá solo se LEE y se escribe la decisión del jefe:
+// "Decisión", "Motivo / descargo", "Revisado por" y "Fecha revisión".
+// Ninguna automatización del Unificador depende de editar "Decisión" (no hay
+// onEdit; el correo de validados está desactivado), así que escribir desde el
+// dashboard equivale a escribirlo a mano.
+//
+// Quién puede decidir: el jefe de operaciones del móvil (su correo coincide
+// con "Correo KAM" o su nombre con "Jefe de operaciones") y los usuarios con
+// rol admin o gerente.
+//
+// Se lee sin caché a propósito: es una bandeja de trabajo y tiene que reflejar
+// al instante lo que otro jefe acaba de decidir.
+const EXCESOS_TAB = 'Excesos de velocidad';
+const EXCESOS_FILA_ENC = 8;
+const EXCESOS_DECISIONES = ['Pendiente', 'En revisión', 'Validado', 'Desestimado'];
+const EXCESOS_HDR = {
+  id: 'ID evento', fecha: 'Fecha y hora GPS', patente: 'Patente', decision: 'Decisión',
+  jefe: 'Jefe de operaciones', movil: 'Móvil · Flota', control: 'Control de registro',
+  cliente: 'Cliente', condGps: 'Conductor GPS original', condVig: 'Conductor vigente',
+  correoKam: 'Correo KAM', vel: 'Velocidad km/h', lim: 'Límite vía km/h', exc: 'Exceso km/h',
+  ubic: 'Ubicación', evidencia: 'Evidencia GPS / alerta', motivo: 'Motivo / descargo',
+  duracion: 'Duración GPS', velMax: 'Máxima GPS km/h', coord: 'Coordenadas GPS',
+  limSenal: 'Límite real según señalética (km/h)', tipo: 'Tipo de exceso',
+  condInicio: 'Conductor según inicio de ruta', titular: '¿Titular o reemplazo?',
+  validadosCond: 'Excesos validados del conductor', viaOsm: 'Vía OSM (tipo de camino)',
+  limOsm: 'Límite OSM (km/h)', nombreViaOsm: 'Nombre de la vía (OSM)',
+  coincide: '¿Coincide con Tipo de exceso?', iaVeredicto: 'Veredicto sugerido (IA, sin foto)',
+  iaJust: 'Justificación IA', revisadoPor: 'Revisado por', fechaRevision: 'Fecha revisión'
+};
+
+function excesosHoja_() {
+  const sh = SpreadsheetApp.openById(SHEETS.unificador).getSheetByName(EXCESOS_TAB);
+  if (!sh) throw new Error('No se encontró la hoja "' + EXCESOS_TAB + '" en el Unificador');
+  return sh;
+}
+
+// Índices 1-based de cada columna, buscando por el texto del encabezado (fila 8).
+function excesosColumnas_(sh) {
+  const enc = sh.getRange(EXCESOS_FILA_ENC, 1, 1, sh.getLastColumn()).getValues()[0]
+    .map(function(h) { return String(h || '').trim(); });
+  const col = {};
+  Object.keys(EXCESOS_HDR).forEach(function(k) {
+    const i = enc.indexOf(EXCESOS_HDR[k]);
+    if (i >= 0) col[k] = i + 1;
+  });
+  ['id', 'decision', 'motivo'].forEach(function(k) {
+    if (!col[k]) throw new Error('Falta la columna "' + EXCESOS_HDR[k] + '" en "' + EXCESOS_TAB + '"');
+  });
+  col._ultima = enc.reduce(function(u, h, i) { return h ? i + 1 : u; }, 0);
+  return col;
+}
+
+// Crea "Revisado por" y "Fecha revisión" a la derecha de la última columna con
+// encabezado, si todavía no existen. Solo se llama al guardar una decisión.
+function excesosAsegurarColsRevision_(sh, col) {
+  let ultima = col._ultima;
+  ['revisadoPor', 'fechaRevision'].forEach(function(k) {
+    if (col[k]) return;
+    ultima += 1;
+    if (ultima > sh.getMaxColumns()) sh.insertColumnAfter(sh.getMaxColumns());
+    const enc = sh.getRange(EXCESOS_FILA_ENC, col.motivo);
+    const dst = sh.getRange(EXCESOS_FILA_ENC, ultima);
+    enc.copyTo(dst, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+    dst.setValue(EXCESOS_HDR[k]);
+    col[k] = ultima;
+  });
+  col._ultima = ultima;
+  return col;
+}
+
+function excesosPuedeDecidir_(usuario, jefe, correoKam) {
+  if (!usuario) return false;
+  const rol = normalize_(usuario.rol);
+  if (rol.indexOf('admin') >= 0 || rol.indexOf('gerente') >= 0) return true;
+  const email = normalize_(usuario.email);
+  if (email && email === normalize_(correoKam)) return true;
+  const nombre = normalize_(usuario.nombre);
+  return !!nombre && nombre === normalize_(jefe);
+}
+
+function excesosFecha_(v) {
+  if (v instanceof Date && !isNaN(v)) {
+    return Utilities.formatDate(v, 'America/Santiago', "yyyy-MM-dd'T'HH:mm:ss");
+  }
+  const s = String(v || '').trim();
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (!m) return '';
+  return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') + 'T' +
+    (m[4] || '0').padStart(2, '0') + ':' + (m[5] || '00') + ':' + (m[6] || '00');
+}
+
+function excesosNum_(v) {
+  if (v === '' || v == null) return null;
+  const n = Number(String(v).replace(',', '.'));
+  return isNaN(n) ? null : n;
+}
+
+function getExcesosVelocidad(params) {
+  const usuario = verificarToken_((params && params.token) || null);
+  if (!usuario) return { error: 'token_invalido' };
+
+  const sh = excesosHoja_();
+  const col = excesosColumnas_(sh);
+  const ultimaFila = sh.getLastRow();
+  const excesos = [];
+
+  if (ultimaFila > EXCESOS_FILA_ENC) {
+    const rango = sh.getRange(EXCESOS_FILA_ENC + 1, 1, ultimaFila - EXCESOS_FILA_ENC, col._ultima);
+    const valores = rango.getValues();
+    const textos = rango.getDisplayValues();
+    valores.forEach(function(row, i) {
+      const id = String(row[col.id - 1] || '').trim();
+      if (!id) return;
+      function v(k) { return col[k] ? row[col[k] - 1] : ''; }
+      function t(k) { return col[k] ? String(textos[i][col[k] - 1] || '').trim() : ''; }
+      const jefe = t('jefe'), correoKam = t('correoKam');
+      const evidencia = t('evidencia');
+      excesos.push({
+        fila: EXCESOS_FILA_ENC + 1 + i,
+        id: id,
+        fecha: excesosFecha_(v('fecha')),
+        patente: t('patente'),
+        decision: t('decision') || 'Pendiente',
+        jefe: jefe, correoKam: correoKam,
+        movil: t('movil'), cliente: t('cliente'), control: t('control'),
+        conductor: t('condInicio') && t('condInicio') !== 'Sin inicio de ruta' ? t('condInicio') : (t('condGps') || t('condVig')),
+        condGps: t('condGps'), condVig: t('condVig'), condInicio: t('condInicio'),
+        titular: t('titular'),
+        validadosCond: excesosNum_(v('validadosCond')),
+        vel: excesosNum_(v('vel')), lim: excesosNum_(v('lim')), exc: excesosNum_(v('exc')),
+        velMax: excesosNum_(v('velMax')), duracion: t('duracion'),
+        ubic: t('ubic'), coord: parseLatLng(t('coord')),
+        tipo: t('tipo'), limSenal: excesosNum_(v('limSenal')),
+        viaOsm: t('viaOsm'), limOsm: excesosNum_(v('limOsm')), nombreViaOsm: t('nombreViaOsm'),
+        coincide: t('coincide'),
+        iaVeredicto: t('iaVeredicto'), iaJust: t('iaJust'),
+        evidencia: evidencia.length > 600 ? evidencia.slice(0, 600) + '…' : evidencia,
+        motivo: t('motivo'),
+        revisadoPor: t('revisadoPor'), fechaRevision: t('fechaRevision'),
+        puedeDecidir: excesosPuedeDecidir_(usuario, jefe, correoKam)
+      });
+    });
+  }
+
+  // Motivos sugeridos = la lista desplegable que ya tiene la columna en la hoja.
+  let motivos = [];
+  try {
+    const dv = sh.getRange(EXCESOS_FILA_ENC + 1, col.motivo).getDataValidation();
+    if (dv && dv.getCriteriaType() === SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) {
+      motivos = dv.getCriteriaValues()[0].map(String).filter(Boolean);
+    }
+  } catch (e) { /* sin lista: el usuario escribe el motivo */ }
+
+  const rol = normalize_(usuario.rol);
+  return {
+    excesos: excesos,
+    motivos: motivos,
+    usuario: {
+      nombre: usuario.nombre, email: usuario.email, rol: usuario.rol,
+      esGerente: rol.indexOf('admin') >= 0 || rol.indexOf('gerente') >= 0
+    },
+    lastUpdated: new Date().toISOString()
+  };
+}
+
+function decidirExcesoVelocidad(params) {
+  const usuario = verificarToken_((params && params.token) || null);
+  if (!usuario) return { error: 'token_invalido' };
+
+  const id = String((params && params.id) || '').trim();
+  const decision = String((params && params.decision) || '').trim();
+  const motivo = String((params && params.motivo) || '').trim().slice(0, 500);
+  if (!id) return { error: 'Falta el ID del evento' };
+  if (EXCESOS_DECISIONES.indexOf(decision) < 0) return { error: 'Decisión no válida' };
+  if (decision === 'Desestimado' && !motivo) return { error: 'Para desestimar hay que indicar el motivo' };
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { error: 'La hoja está ocupada, intenta de nuevo en unos segundos' };
+  try {
+    const sh = excesosHoja_();
+    const col = excesosColumnas_(sh);
+
+    // Ubicar la fila por ID (la sugerida primero; si se movió, buscar).
+    let fila = parseInt((params && params.fila) || '0', 10);
+    if (!(fila > EXCESOS_FILA_ENC && String(sh.getRange(fila, col.id).getValue()).trim() === id)) {
+      const n = sh.getLastRow() - EXCESOS_FILA_ENC;
+      const ids = n > 0 ? sh.getRange(EXCESOS_FILA_ENC + 1, col.id, n, 1).getValues() : [];
+      const i = ids.findIndex(function(r) { return String(r[0]).trim() === id; });
+      if (i < 0) return { error: 'No se encontró el exceso ' + id + ' en la hoja' };
+      fila = EXCESOS_FILA_ENC + 1 + i;
+    }
+
+    const jefe = col.jefe ? sh.getRange(fila, col.jefe).getDisplayValue() : '';
+    const correoKam = col.correoKam ? sh.getRange(fila, col.correoKam).getDisplayValue() : '';
+    if (!excesosPuedeDecidir_(usuario, jefe, correoKam)) {
+      return { error: 'Solo el jefe de este móvil (' + (jefe || 'sin asignar') + ') o gerencia pueden decidir este exceso' };
+    }
+
+    excesosAsegurarColsRevision_(sh, col);
+    const ahora = new Date();
+    const quien = usuario.nombre || usuario.email || '';
+    sh.getRange(fila, col.decision).setValue(decision);
+    // Volver a "Pendiente" deshace la revisión: se borra el motivo para que
+    // "Control de registro" no la cuente como documentada.
+    sh.getRange(fila, col.motivo).setValue(decision === 'Pendiente' ? '' : motivo);
+    sh.getRange(fila, col.revisadoPor).setValue(quien);
+    sh.getRange(fila, col.fechaRevision).setNumberFormat('dd/MM/yyyy HH:mm').setValue(ahora);
+    SpreadsheetApp.flush();
+
+    return {
+      ok: true, id: id, fila: fila, decision: decision,
+      motivo: decision === 'Pendiente' ? '' : motivo,
+      revisadoPor: quien,
+      fechaRevision: Utilities.formatDate(ahora, 'America/Santiago', 'dd/MM/yyyy HH:mm'),
+      control: col.control ? sh.getRange(fila, col.control).getDisplayValue() : ''
+    };
+  } finally {
+    lock.releaseLock();
+  }
 }
