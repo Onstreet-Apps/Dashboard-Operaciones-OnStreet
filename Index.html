@@ -18,6 +18,8 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
+/* fondo de mapa en tono gris claro */
+#mapLeaflet .leaflet-tile-pane,#gpsMapLeaflet .leaflet-tile-pane{filter:grayscale(1) brightness(1.08) contrast(.9)}
 *{box-sizing:border-box;margin:0;padding:0}
 :root{
   --bg:#f7f6f2;--surface:#fff;--surface-2:#f1efe8;
@@ -2814,7 +2816,7 @@ let leafletMap=null,leafletMarkersLayer=null;
 function initLeafletMap(){
   if(leafletMap) return;
   leafletMap=L.map('mapLeaflet',{center:[-35.5,-71.5],zoom:5,minZoom:4,maxZoom:17});
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap, © CARTO',subdomains:'abcd',maxZoom:19}).addTo(leafletMap);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:19}).addTo(leafletMap);
   leafletMarkersLayer=L.layerGroup().addTo(leafletMap);
 }
 
@@ -2945,7 +2947,7 @@ let gpsLeafletMap=null,gpsMarkersLayer=null;
 function initGPSMap(){
   if(gpsLeafletMap) return;
   gpsLeafletMap=L.map('gpsMapLeaflet',{center:[-35.5,-71.5],zoom:5,minZoom:4,maxZoom:17});
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap, © CARTO',subdomains:'abcd',maxZoom:19}).addTo(gpsLeafletMap);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:19}).addTo(gpsLeafletMap);
   gpsMarkersLayer=L.layerGroup().addTo(gpsLeafletMap);
 }
 // GPS naming: r.nombre = "Caja 18 Osorno" (cliente+movil); m.movil = "Osorno", m.cliente = "Caja 18"
