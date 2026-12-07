@@ -12,8 +12,15 @@ const SHEETS = {
   gpsRealTime:          '1r5r9p2byBh15ovWwpgL75FTLUxD6Zlb-HmFtCqPhu3k',
   informesGPS:          '1sbkeem-7PiPpfYsZByzosdrcacsdKQqSYbiQRKuRakY',
   transformCalendarios: '1vtTdj3RSdTNhYPVlpuzQ5bY7_D3aMRFyTiQWlb2oMRI',
-  flotaPanel:           '1wcSDazwh82as49Ti1tFKiFdPY1D8od42dxGUHFWFW_A'
+  flotaPanel:           '1wcSDazwh82as49Ti1tFKiFdPY1D8od42dxGUHFWFW_A',
+  iniciosNuevo:         '1e9T1xnXJeE9ayTfNqqeEHGV-fR17QV9Kurclz94wmZY'  // "Inicios de Rutas" (nueva forma de inicio)
 };
+
+// Nueva forma de inicio/término de ruta (en prueba): se leen EN ADICIÓN a
+// "Inicio de Ruta" / "Termino de Ruta" del Unificador, sin reemplazarlas.
+const INICIOS_NUEVO_TAB = 'Inicio';                 // en SHEETS.iniciosNuevo
+const FINALIZADOS_SHEET_TAB = 'Finalizados';        // en SHEETS.finalizados
+const FINALIZADOS_FILAS_RECIENTES = 3000;           // la hoja es enorme: solo se leen las últimas filas
 
 const SUPERVISIONES_TAB = 'Resumen Supervisiones 2026';
 const FINALIZADOS_TAB = 'Finalizados Dashboard'; // pestaña interna en Unificador
@@ -2320,7 +2327,7 @@ function readUnificador(flotaInfo, fechaParam) {
   targetDate.setHours(0, 0, 0, 0);
   const today = targetDate;
 
-  const inicios = readRouteEvents(ss, 'Inicio de Ruta', today, {
+  const iniciosAntiguos = readRouteEvents(ss, 'Inicio de Ruta', today, {
     fecha: 'Fecha', cliente: 'Cliente', movil: 'Móvil',
     conductor: 'Nombre Conductor', hora: 'Hora', comuna: 'Comuna',
     comentario: 'Comentario', lugar: 'Lugar de Atención',
@@ -2328,11 +2335,20 @@ function readUnificador(flotaInfo, fechaParam) {
   });
 
   // ↓ Ahora también leemos "Hora" en términos para detectar orden cronológico
-  const terminos = readRouteEvents(ss, 'Termino de Ruta', today, {
+  const terminosAntiguos = readRouteEvents(ss, 'Termino de Ruta', today, {
     fecha: 'Fecha', cliente: 'Cliente', movil: 'Móvil',
     conductor: 'Nombre Conductor', hora: 'Hora', comentario: 'Comentario',
     indicadores: 'Indicadores', comuna: 'Comuna'
   });
+
+  // Nueva forma de inicio/término (en prueba): se suman a las hojas de siempre.
+  // Si una misma ruta quedó registrada en ambos sistemas se cuenta una sola vez.
+  // De las fuentes nuevas solo se toman móviles que existen en Flota: así los
+  // registros de prueba (clientes/móviles inventados) no aparecen en el dashboard.
+  const enFlota = new Set(flota.map(function(f){ return normalize_(f.cliente) + '|' + normalize_(f.movil); }));
+  const soloFlota = function(e){ return enFlota.has(normalize_(e.cliente) + '|' + normalize_(e.movil)); };
+  const inicios = fusionarEventosRuta_(iniciosAntiguos, leerIniciosNuevo_(today).filter(soloFlota));
+  const terminos = fusionarEventosRuta_(terminosAntiguos, leerTerminosFinalizados_(today).filter(soloFlota));
 
   // Historial de inicios (para sugerir titular: un reemplazo con racha larga)
   let histInicios = {};
@@ -2396,6 +2412,7 @@ function readUnificador(flotaInfo, fechaParam) {
         comuna: ini.comuna || '',
         lugar: ini.lugar || '',
         idItem: ini.idItem || '',
+        origen: ini.origen || 'antiguo',
         rowIdx: ini.rowIdx || 0,
         _sheetRow: ini.rowIdx || 0
       };
@@ -2468,6 +2485,8 @@ function readUnificador(flotaInfo, fechaParam) {
       comentarioInicio: cantInicios > 0 ? String(inisArr[0].comentario || '').slice(0, 150) : '',
       comentarioTermino: cantTerminos > 0 ? String(tersArr[cantTerminos - 1].comentario || '').slice(0, 150) : '',
       horaTermino: cantTerminos > 0 ? (tersArr[cantTerminos - 1].hora || '') : '',
+      origenInicios: inisArr.map(function(e){ return e.origen || 'antiguo'; }),
+      origenTerminos: tersArr.map(function(e){ return e.origen || 'antiguo'; }),
       lastInicioRowIdx: cantInicios > 0 ? (inisArr[cantInicios - 1].rowIdx || 0) : 0,
       lastInicioIdItem: cantInicios > 0 ? (inisArr[cantInicios - 1].idItem || '') : '',
       esMovilDeReemplazo: false,
@@ -2497,7 +2516,7 @@ function readUnificador(flotaInfo, fechaParam) {
       atenciones: 0, actividadTotal: 0, breakdown: [],
       tieneReemplazo: false, esMovilDeReemplazo: true,
       dobleInicioSinTermino: false, multiplesRutas: cantI > 1,
-      alertasInicio: inisArr.map(function(i){ return { hora: i.hora, conductor: i.conductor, esReemplazo: false, reemplazaA: '', _sheetRow: i.rowIdx || 0, rowIdx: i.rowIdx || 0 }; }),
+      alertasInicio: inisArr.map(function(i){ return { hora: i.hora, conductor: i.conductor, esReemplazo: false, reemplazaA: '', origen: i.origen || 'antiguo', _sheetRow: i.rowIdx || 0, rowIdx: i.rowIdx || 0 }; }),
       lastInicioRowIdx: ini.rowIdx || 0, lastInicioIdItem: ini.idItem || '',
       _canEditFlota: false
     });
@@ -2538,7 +2557,10 @@ function readUnificador(flotaInfo, fechaParam) {
       movilesConDobleInicioSinTermino: movilesConDobleInicioSinTermino,
       rutasEnCurso: Math.max(0, totalInicios - totalTerminos),
       totalActividad: totalActividad,
-      totalAtenciones: totalActividad
+      totalAtenciones: totalActividad,
+      // Seguimiento de la nueva forma de inicio/término: cuántos vinieron de cada sistema
+      iniciosPorOrigen: contarPorOrigen_(inicios),
+      terminosPorOrigen: contarPorOrigen_(terminos)
     }
   };
 }
@@ -2668,6 +2690,137 @@ function readRouteEvents(ss, sheetName, targetDate, colMap) {
   return eventos;
 }
 
+// Hora "HH:MM" de un valor de celda, o '' si no trae hora (una fecha a medianoche
+// no cuenta como hora real).
+function horaDeCelda_(v) {
+  if (!v) return '';
+  if (v instanceof Date) return (v.getHours() || v.getMinutes()) ? formatTime(v) : '';
+  const m = String(v).match(/(\d{1,2}):(\d{2})/);
+  return m ? m[1].padStart(2, '0') + ':' + m[2] : '';
+}
+
+// Lee eventos de ruta (inicios o términos) de una hoja externa para un día.
+// - colMap: campo -> [posibles encabezados] (se comparan normalizados).
+// - opts.ultimasFilas: si se indica, solo lee el encabezado + las últimas N filas.
+// - opts.horaDesde: campos (de colMap) de donde sacar la hora si no hay campo 'hora'.
+// - opts.origen: etiqueta que se guarda en cada evento.
+// Nunca lanza: si algo falla, deja log y devuelve [] para no romper el dashboard.
+function leerEventosHojaExterna_(spreadsheetId, tabName, targetDate, colMap, opts) {
+  opts = opts || {};
+  try {
+    const sheet = SpreadsheetApp.openById(spreadsheetId).getSheetByName(tabName);
+    if (!sheet) { Logger.log('leerEventosHojaExterna_: pestaña "' + tabName + '" no encontrada'); return []; }
+    const lastRow = sheet.getLastRow(), lastCol = sheet.getLastColumn();
+    if (lastRow < 2) return [];
+
+    const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function(h){ return normalize_(h); });
+    const idx = {};
+    Object.keys(colMap).forEach(function(field){
+      idx[field] = -1;
+      for (let i = 0; i < colMap[field].length && idx[field] < 0; i++) idx[field] = headers.indexOf(normalize_(colMap[field][i]));
+    });
+    if (idx.fecha < 0 || idx.cliente < 0 || idx.movil < 0) {
+      Logger.log('leerEventosHojaExterna_: faltan columnas Fecha/Cliente/Móvil en "' + tabName + '"');
+      return [];
+    }
+
+    const desde = opts.ultimasFilas ? Math.max(2, lastRow - opts.ultimasFilas + 1) : 2;
+    const values = sheet.getRange(desde, 1, lastRow - desde + 1, lastCol).getValues();
+
+    const targetDay = formatDateISO(targetDate);
+    const eventos = [];
+    values.forEach(function(row){
+      const fecha = parseFlexibleDate(row[idx.fecha]);
+      if (!fecha || isNaN(fecha.getTime()) || formatDateISO(fecha) !== targetDay) return;
+      const evt = { fecha: targetDay, rowIdx: 0, origen: opts.origen || 'nuevo' };
+      Object.keys(idx).forEach(function(field){
+        if (field === 'fecha' || idx[field] < 0) return;
+        const v = row[idx[field]];
+        evt[field] = field === 'hora' ? horaDeCelda_(v) : String(v || '').trim();
+      });
+      if (!evt.hora) {
+        const fuentes = ['fecha'].concat(opts.horaDesde || []);
+        for (let i = 0; i < fuentes.length && !evt.hora; i++) {
+          if (idx[fuentes[i]] >= 0) evt.hora = horaDeCelda_(row[idx[fuentes[i]]]);
+        }
+      }
+      if (evt.cliente && evt.movil) eventos.push(evt);
+    });
+    return eventos;
+  } catch (e) {
+    Logger.log('leerEventosHojaExterna_(' + tabName + '): ' + e);
+    return [];
+  }
+}
+
+// Inicios de la nueva forma de inicio de ruta (planilla "Inicios de Rutas").
+function leerIniciosNuevo_(targetDate) {
+  return leerEventosHojaExterna_(SHEETS.iniciosNuevo, INICIOS_NUEVO_TAB, targetDate, {
+    fecha: ['Fecha'], cliente: ['Cliente'], movil: ['Móvil', 'Movil'],
+    // La app nueva aún no guarda la hora; cuando la agregue, cualquiera de estos nombres sirve.
+    // Si en cambio la mete dentro de "Fecha" o "Enviado a Ruta" (fecha + hora), también se toma.
+    conductor: ['Conductor', 'Nombre Conductor'],
+    hora: ['Hora', 'Hora Inicio', 'Hora de Inicio', 'Hora Inicio Ruta', 'Hora de Inicio de Ruta', 'Hora Envio', 'Hora Envío'],
+    comuna: ['Comuna'], lugar: ['Lugar de Atencion', 'Lugar de Atención'],
+    comentario: ['Comentario'], enviado: ['Enviado a Ruta'], region: ['Region', 'Región']
+  }, { horaDesde: ['enviado'], origen: 'nuevo' });
+}
+
+// Términos registrados directamente en la planilla "Finalizados".
+function leerTerminosFinalizados_(targetDate) {
+  return leerEventosHojaExterna_(SHEETS.finalizados, FINALIZADOS_SHEET_TAB, targetDate, {
+    fecha: ['Fecha'], cliente: ['Cliente'], movil: ['Notacion', 'Notación', 'Móvil', 'Movil'],
+    conductor: ['Conductor', 'Nombre Conductor'], hora: ['Hora Termino', 'Hora Término'],
+    comuna: ['Comuna'], comentario: ['Comentario'], indicadores: ['Indicadores'],
+    region: ['Region', 'Región'], idItem: ['ID']
+  }, { ultimasFilas: FINALIZADOS_FILAS_RECIENTES, origen: 'nuevo' });
+}
+
+// Junta eventos del sistema antiguo y del nuevo sin contar dos veces la misma ruta.
+// Por móvil, se ordenan ambas listas por hora y se emparejan 1 a 1: el par queda como
+// un solo evento (origen 'ambos', datos del antiguo y huecos completados con el nuevo);
+// lo que sobra de cualquiera de las dos listas se agrega tal cual.
+function fusionarEventosRuta_(antiguos, nuevos) {
+  function agrupar(arr) {
+    const g = {};
+    arr.forEach(function(e){
+      const k = normalize_(e.cliente) + '|' + normalize_(e.movil);
+      (g[k] = g[k] || []).push(e);
+    });
+    Object.keys(g).forEach(function(k){
+      g[k].sort(function(a, b){ return String(a.hora || '').localeCompare(String(b.hora || '')); });
+    });
+    return g;
+  }
+  const gA = agrupar(antiguos), gN = agrupar(nuevos);
+  const keys = {};
+  Object.keys(gA).concat(Object.keys(gN)).forEach(function(k){ keys[k] = true; });
+
+  const out = [];
+  Object.keys(keys).forEach(function(k){
+    const a = gA[k] || [], n = gN[k] || [];
+    for (let i = 0; i < Math.max(a.length, n.length); i++) {
+      if (a[i] && n[i]) {
+        const e = Object.assign({}, a[i], { origen: 'ambos' });
+        Object.keys(n[i]).forEach(function(f){ if (!e[f] && n[i][f]) e[f] = n[i][f]; });
+        out.push(e);
+      } else if (a[i]) {
+        out.push(Object.assign({}, a[i], { origen: 'antiguo' }));
+      } else {
+        out.push(n[i]);
+      }
+    }
+  });
+  return out;
+}
+
+// Cuenta eventos por origen: { antiguo, nuevo, ambos }.
+function contarPorOrigen_(eventos) {
+  const c = { antiguo: 0, nuevo: 0, ambos: 0 };
+  eventos.forEach(function(e){ if (c[e.origen] !== undefined) c[e.origen]++; });
+  return c;
+}
+
 // Nombres de conductor que no son una persona real (no pueden ser titular sugerido)
 function esConductorValido_(c) {
   const n = normalize_(c);
@@ -2722,6 +2875,12 @@ function readHistorialInicios_(ss, hastaFecha, dias) {
   // 2) Días recientes aún no archivados
   scan_(ss.getSheetByName('Inicio de Ruta'),
         { fecha: ['Fecha'], cliente: ['Cliente'], movil: ['Móvil', 'Movil'], conductor: ['Nombre Conductor', 'Conductor'] });
+
+  // 3) Nueva forma de inicio de ruta (planilla "Inicios de Rutas")
+  try {
+    scan_(SpreadsheetApp.openById(SHEETS.iniciosNuevo).getSheetByName(INICIOS_NUEVO_TAB),
+          { fecha: ['Fecha'], cliente: ['Cliente'], movil: ['Móvil', 'Movil'], conductor: ['Conductor', 'Nombre Conductor'] });
+  } catch (e) { /* seguir con lo que haya */ }
 
   const hist = {};
   Object.keys(porMovil).forEach(function(key){
@@ -4654,6 +4813,23 @@ function debugFinalizados() {
     const rowLast = sheet.getRange(lastRow, 1, 1, sheet.getLastColumn()).getValues()[0];
     Logger.log('Última fila: ' + JSON.stringify(rowLast));
   }
+}
+
+// Diagnóstico de la nueva forma de inicio/término: qué lee de cada fuente para una
+// fecha (cambiar `fecha` a mano; vacío = hoy) y cómo queda la fusión.
+function debugRutasNuevoSistema() {
+  const fecha = '';
+  const dia = fecha ? parseFlexibleDate(fecha) : new Date();
+  dia.setHours(0, 0, 0, 0);
+  const ini = leerIniciosNuevo_(dia);
+  const ter = leerTerminosFinalizados_(dia);
+  Logger.log('Inicios nuevos (' + INICIOS_NUEVO_TAB + '): ' + ini.length);
+  ini.forEach(function(e){ Logger.log('  ' + e.hora + ' | ' + e.cliente + ' / ' + e.movil + ' | ' + e.conductor); });
+  Logger.log('Términos en Finalizados: ' + ter.length);
+  ter.forEach(function(e){ Logger.log('  ' + e.hora + ' | ' + e.cliente + ' / ' + e.movil + ' | ' + e.conductor); });
+  const u = readUnificador(null, formatDateISO(dia));
+  Logger.log('Inicios por origen: ' + JSON.stringify(u.stats.iniciosPorOrigen));
+  Logger.log('Términos por origen: ' + JSON.stringify(u.stats.terminosPorOrigen));
 }
 
 function debugSupervisiones() {
