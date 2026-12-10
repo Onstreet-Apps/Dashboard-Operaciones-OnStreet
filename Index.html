@@ -20,6 +20,25 @@
 <style>
 /* fondo de mapa en tono gris claro */
 #mapLeaflet .leaflet-tile-pane,#gpsMapLeaflet .leaflet-tile-pane{filter:grayscale(1) brightness(1.08) contrast(.9)}
+/* ── Excesos MLP ───────────────────────────────────────────────────── */
+.mlp-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;align-items:stretch}
+@media(max-width:900px){.mlp-grid{grid-template-columns:1fr}}
+.mlp-lista{overflow-y:auto;max-height:520px;margin:0 -4px}
+.mlp-item{display:flex;justify-content:space-between;gap:10px;padding:9px 6px;border-bottom:1px solid var(--border);cursor:pointer;border-radius:6px}
+.mlp-item:hover,.mlp-item.sel{background:var(--surface-2,rgba(0,0,0,.04))}
+.mlp-item .t{font-weight:600;font-size:13.5px}
+.mlp-item .s{font-size:12px;color:var(--text-3);margin-top:2px}
+.mlp-item .v{text-align:right;white-space:nowrap}
+.mlp-item .v b{color:var(--danger-fg,#A32D2D);font-size:15px}
+.mlp-item .v span{display:block;font-size:11.5px;color:var(--text-3)}
+.mlp-lim{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:18px;padding:0 4px;border-radius:9px;font-size:11px;font-weight:700;color:#fff}
+.mlp-leyenda{display:flex;flex-wrap:wrap;gap:6px 12px;padding:8px 12px;font-size:11.5px;color:var(--text-2)}
+.mlp-leyenda i{display:inline-block;width:14px;height:8px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.mlp-tabla{width:100%;border-collapse:collapse;font-size:13px}
+.mlp-tabla th{text-align:left;font-weight:600;color:var(--text-3);font-size:12px;padding:6px 8px;border-bottom:1px solid var(--border)}
+.mlp-tabla td{padding:6px 8px;border-bottom:1px solid var(--border)}
+.mlp-tabla td.n{text-align:right;font-variant-numeric:tabular-nums}
+
 /* ── Excesos de velocidad ───────────────────────────────────────────── */
 .ex-tab-cnt:empty{display:none}
 .ex-tab-cnt{display:inline-block;min-width:18px;padding:0 6px;margin-left:4px;border-radius:10px;background:var(--danger-fg);color:#fff;font-size:11px;font-weight:600;line-height:18px;text-align:center}
@@ -914,6 +933,7 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
     <button class="tab" onclick="switchTab(event,'tendencias')">Tendencias</button>
     <button class="tab" onclick="switchTab(event,'flotaPanel')">Flota</button>
     <button class="tab" onclick="switchTab(event,'excesos')">Excesos <span class="ex-tab-cnt" id="exTabCnt"></span></button>
+    <button class="tab" onclick="switchTab(event,'mlp')">Excesos MLP</button>
   </div>
 
   <!-- ============= TAB: OPERACIÓN ============= -->
@@ -1675,6 +1695,53 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
     </div>
   </div>
 
+  <!-- ============= TAB: EXCESOS MLP ============= -->
+  <div class="tab-content" id="tab-mlp">
+    <div class="kpi-grid">
+      <div class="kpi danger"><div class="kpi-label">Excesos MLP</div><div class="kpi-val" id="mlpKpiTotal">—</div><div class="kpi-sub" id="mlpKpiTotalSub">en el período</div></div>
+      <div class="kpi warn"><div class="kpi-label">Exceso máximo</div><div class="kpi-val" id="mlpKpiMax">—</div><div class="kpi-sub" id="mlpKpiMaxSub">—</div></div>
+      <div class="kpi info"><div class="kpi-label">Zona exterior</div><div class="kpi-val" id="mlpKpiExt">—</div><div class="kpi-sub">rutas de acceso</div></div>
+      <div class="kpi info"><div class="kpi-label">Zona interior</div><div class="kpi-val" id="mlpKpiInt">—</div><div class="kpi-sub">puerto, tranque, mina</div></div>
+    </div>
+
+    <div class="panel" id="mlpAviso" style="display:none;margin-bottom:14px"></div>
+
+    <div class="panel" style="margin-bottom:14px">
+      <div class="filter-row" style="margin-bottom:0">
+        <select id="mlpFiltDias" onchange="loadExcesosMLP()">
+          <option value="7">Últimos 7 días</option>
+          <option value="31" selected>Últimos 31 días</option>
+          <option value="90">Últimos 90 días</option>
+          <option value="365">Último año</option>
+        </select>
+        <select id="mlpFiltZona" onchange="mlpRender()">
+          <option value="">Todas las zonas</option>
+          <option value="Exterior">Zona exterior</option>
+          <option value="Interior">Zona interior</option>
+        </select>
+        <select id="mlpFiltGeo" onchange="mlpRender()"><option value="">Todas las geocercas</option></select>
+        <input id="mlpFiltTexto" placeholder="Buscar conductor, patente, geocerca..." oninput="mlpRender()" style="flex:1;min-width:200px" />
+        <button class="btn-refresh" id="mlpBtnRecargar" onclick="loadExcesosMLP()">Recargar</button>
+      </div>
+    </div>
+
+    <div class="mlp-grid">
+      <div class="panel" style="padding:0;overflow:hidden">
+        <div id="mlpMapa" style="height:520px"></div>
+        <div class="mlp-leyenda" id="mlpLeyenda"></div>
+      </div>
+      <div class="panel" style="display:flex;flex-direction:column;min-height:0">
+        <h2 style="display:flex;justify-content:space-between;align-items:baseline">Excesos <span style="font-size:12px;color:var(--text-3);font-weight:400" id="mlpListCnt"></span></h2>
+        <div id="mlpLista" class="mlp-lista"><div class="empty-msg" style="padding:24px;text-align:center">Cargando...</div></div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:14px">
+      <h2>Por geocerca <span style="font-size:12px;color:var(--text-3);font-weight:400" id="mlpGeoSub"></span></h2>
+      <div style="overflow-x:auto"><table class="mlp-tabla" id="mlpTablaGeo"></table></div>
+    </div>
+  </div>
+
   <div class="footer">Dashboard conectado a Google Sheets vía Apps Script · Actualización automática cada 5 min</div>
 </div>
 
@@ -1712,6 +1779,10 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
   <button class="bnav-btn" id="bnav-excesos" onclick="switchTab(event,'excesos')">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
     <span>Excesos</span>
+  </button>
+  <button class="bnav-btn" id="bnav-mlp" onclick="switchTab(event,'mlp')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>
+    <span>MLP</span>
   </button>
 </nav>
 
@@ -1916,7 +1987,173 @@ function switchTab(ev,name){
     if(name==='kilometros'&&allData&&!allData.kilometros){loadKilometros();}
     if(name==='flotaPanel'&&allData&&!allData.flotaPanel){loadFlotaPanel();}
     if(name==='excesos'){if(!exData)loadExcesos();else{if(exMiniMap)exMiniMap.invalidateSize();if(exMapaG)exMapaG.invalidateSize();}}
+    if(name==='mlp'){if(!mlpData)loadExcesosMLP();else if(mlpMapa)mlpMapa.invalidateSize();}
   },250);
+}
+
+// ============================================================================
+// EXCESOS MLP — medición estricta contra las geocercas de Minera Los Pelambres
+// ============================================================================
+// El backend (getExcesosMLP) cruza el recorrido GPS de los móviles de MLP con
+// las geocercas de la pestaña "Geocercas MLP" y devuelve los eventos de exceso.
+// Acá solo se muestran: mapa con las geocercas coloreadas por límite (mismos
+// colores del documento de Skynav), lista de eventos y resumen por geocerca.
+let mlpData = null, mlpCargando = false, mlpSelId = null;
+let mlpMapa = null, mlpCapaGeo = null, mlpCapaPts = null, mlpEncuadrado = false;
+const MLP_COLORES = { 20:'#1E7BFF', 30:'#FF8000', 40:'#9BE21A', 50:'#A0103C', 60:'#14C8C8', 70:'#8A2BE2', 80:'#8B4513', 90:'#FF00FF', 100:'#6B7280', 120:'#FFD400' };
+function mlpColor_(lim) {
+  if (MLP_COLORES[lim]) return MLP_COLORES[lim];
+  const ks = Object.keys(MLP_COLORES).map(Number);
+  return MLP_COLORES[ks.reduce((a, b) => Math.abs(b - lim) < Math.abs(a - lim) ? b : a, ks[0])];
+}
+function mlpZona_(z) { const n = String(z || '').toLowerCase(); return n.indexOf('interior') >= 0 ? 'Interior' : (n.indexOf('exterior') >= 0 ? 'Exterior' : ''); }
+function mlpDur_(s) { if (s < 60) return s + ' s'; const m = Math.floor(s / 60), r = s % 60; return m + ' min' + (r ? ' ' + r + ' s' : ''); }
+function mlpFecha_(iso) { if (!iso) return ''; const d = iso.slice(8, 10) + '/' + iso.slice(5, 7); return (iso.slice(0, 10) === getTodayISO() ? 'Hoy' : d) + ' ' + iso.slice(11, 16); }
+
+function loadExcesosMLP() {
+  if (mlpCargando) return;
+  mlpCargando = true;
+  const btn = document.getElementById('mlpBtnRecargar');
+  if (btn) { btn.disabled = true; btn.textContent = 'Cargando…'; }
+  const params = { token: sessionToken || null, dias: document.getElementById('mlpFiltDias').value };
+  new Promise(function(resolve, reject) {
+    if (IS_GAS) google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getExcesosMLP(params);
+    else authFetch('excesos_mlp', params).then(resolve).catch(reject);
+  }).then(function(d) {
+    if (!d || d.error || d.authError) {
+      const msg = d && (d.error === 'token_invalido' || d.authError) ? 'Tu sesión expiró. Vuelve a iniciar sesión.' : ('No se pudo cargar la medición MLP: ' + (d && d.error || 'sin respuesta'));
+      document.getElementById('mlpLista').innerHTML = '<div class="empty-msg" style="padding:24px;text-align:center;color:var(--danger-fg)">' + exEsc(msg) + '</div>';
+      return;
+    }
+    mlpData = d;
+    const sel = document.getElementById('mlpFiltGeo'), prev = sel.value;
+    sel.innerHTML = '<option value="">Todas las geocercas</option>' +
+      d.geocercas.map(g => g.nombre).filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a.localeCompare(b, 'es'))
+        .map(n => '<option value="' + exEsc(n) + '">' + exEsc(n) + '</option>').join('');
+    sel.value = prev; if (sel.selectedIndex < 0) sel.value = '';
+    mlpRender();
+  }).catch(function(err) {
+    document.getElementById('mlpLista').innerHTML = '<div class="empty-msg" style="padding:24px;text-align:center;color:var(--danger-fg)">' + exEsc(err && err.message ? err.message : String(err)) + '</div>';
+  }).then(function() {
+    mlpCargando = false;
+    if (btn) { btn.disabled = false; btn.textContent = 'Recargar'; }
+  });
+}
+
+function mlpFiltrados_() {
+  const zona = document.getElementById('mlpFiltZona').value;
+  const geo = document.getElementById('mlpFiltGeo').value;
+  const q = normalizeStr_(document.getElementById('mlpFiltTexto').value || '');
+  return mlpData.excesos.filter(function(x) {
+    if (zona && mlpZona_(x.zona) !== zona) return false;
+    if (geo && x.geocerca !== geo) return false;
+    if (q && normalizeStr_([x.conductor, x.patente, x.geocerca, x.sector, x.zona].join(' ')).indexOf(q) < 0) return false;
+    return true;
+  });
+}
+
+function mlpRender() {
+  if (!mlpData) return;
+  const r = mlpData.resumen;
+  const aviso = document.getElementById('mlpAviso');
+  const msgs = [];
+  if (!mlpData.geocercas.length) msgs.push('<b>Faltan las geocercas.</b> La pestaña «Geocercas MLP» del Unificador está vacía. Se cargan desde el KMZ/KML de Skynav (función <code>importarGeocercasMLPDesdeKml</code>) o a mano: nombre, zona, límite km/h, tipo y coordenadas.');
+  if (!r.puntosLeidos) msgs.push('<b>Falta el recorrido GPS.</b> La pestaña «Recorrido MLP» no tiene puntos en el período: pega ahí el export de GPS Chile (fecha y hora, patente, conductor, latitud, longitud, velocidad).');
+  aviso.style.display = msgs.length ? '' : 'none';
+  aviso.innerHTML = msgs.map(m => '<div style="font-size:13px;line-height:1.5;margin:2px 0">' + m + '</div>').join('');
+
+  const lista = mlpFiltrados_();
+  const ext = lista.filter(x => mlpZona_(x.zona) === 'Exterior').length;
+  const int = lista.filter(x => mlpZona_(x.zona) === 'Interior').length;
+  const max = lista.reduce((a, x) => (!a || x.exc > a.exc) ? x : a, null);
+  document.getElementById('mlpKpiTotal').textContent = lista.length;
+  document.getElementById('mlpKpiTotalSub').textContent = 'últimos ' + r.dias + ' días · ' + r.puntosDentro.toLocaleString('es-CL') + ' puntos dentro de geocercas';
+  document.getElementById('mlpKpiMax').textContent = max ? '+' + max.exc + ' km/h' : '—';
+  document.getElementById('mlpKpiMaxSub').textContent = max ? max.velMax + ' en ' + max.lim + ' · ' + max.geocerca : 'sin excesos';
+  document.getElementById('mlpKpiExt').textContent = ext;
+  document.getElementById('mlpKpiInt').textContent = int;
+
+  document.getElementById('mlpListCnt').textContent = lista.length + (lista.length === 1 ? ' evento' : ' eventos');
+  document.getElementById('mlpLista').innerHTML = lista.length ? lista.map(function(x) {
+    return '<div class="mlp-item' + (x.id === mlpSelId ? ' sel' : '') + '" onclick="mlpSeleccionar(\'' + exEsc(x.id) + '\')">' +
+      '<div><div class="t"><span class="mlp-lim" style="background:' + mlpColor_(x.lim) + '">' + x.lim + '</span> ' + exEsc(x.geocerca) + '</div>' +
+      '<div class="s">' + exEsc(mlpFecha_(x.inicio)) + ' · ' + exEsc(x.conductor || x.patente) + ' · ' + exEsc(mlpDur_(x.duracionSeg)) +
+      (mlpZona_(x.zona) ? ' · Zona ' + mlpZona_(x.zona).toLowerCase() : '') + '</div></div>' +
+      '<div class="v"><b>+' + x.exc + ' km/h</b><span>' + x.velMax + ' en ' + x.lim + '</span></div></div>';
+  }).join('') : '<div class="empty-msg" style="padding:24px;text-align:center;color:var(--text-3)">' +
+    (r.puntosLeidos && mlpData.geocercas.length ? 'Sin excesos dentro de las geocercas MLP con estos filtros.' : 'Sin datos para medir todavía.') + '</div>';
+
+  // Tabla por geocerca
+  const zona = document.getElementById('mlpFiltZona').value;
+  const geos = mlpData.geocercas.filter(g => (!zona || mlpZona_(g.zona) === zona))
+    .sort((a, b) => b.excesos - a.excesos || b.puntos - a.puntos);
+  document.getElementById('mlpGeoSub').textContent = '· ' + geos.length + ' geocercas' +
+    (r.puntosFuera ? ' · ' + r.puntosFuera.toLocaleString('es-CL') + ' puntos fuera de geocercas (no se miden)' : '');
+  document.getElementById('mlpTablaGeo').innerHTML = geos.length ?
+    '<tr><th>Geocerca</th><th>Zona</th><th>Límite</th><th class="n">Puntos</th><th class="n">Excesos</th><th class="n">Vel. máx.</th></tr>' +
+    geos.map(g => '<tr><td>' + exEsc(g.nombre) + (g.sector ? '<div style="font-size:11.5px;color:var(--text-3)">' + exEsc(g.sector) + '</div>' : '') + '</td>' +
+      '<td>' + exEsc(mlpZona_(g.zona) || g.zona) + '</td>' +
+      '<td><span class="mlp-lim" style="background:' + mlpColor_(g.lim) + '">' + g.lim + '</span></td>' +
+      '<td class="n">' + g.puntos.toLocaleString('es-CL') + '</td>' +
+      '<td class="n" style="' + (g.excesos ? 'color:var(--danger-fg);font-weight:600' : '') + '">' + g.excesos + '</td>' +
+      '<td class="n">' + (g.puntos ? g.velMax + ' km/h' : '—') + '</td></tr>').join('')
+    : '<tr><td style="color:var(--text-3)">Sin geocercas cargadas.</td></tr>';
+
+  mlpRenderMapa_(lista);
+}
+
+function mlpRenderMapa_(lista) {
+  if (typeof L === 'undefined') return;
+  if (!mlpMapa) {
+    mlpMapa = L.map('mlpMapa', { center: [-31.85, -70.95], zoom: 9, minZoom: 6, maxZoom: 19 });
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri', maxZoom: 19 }).addTo(mlpMapa);
+    mlpCapaGeo = L.layerGroup().addTo(mlpMapa);
+    mlpCapaPts = L.layerGroup().addTo(mlpMapa);
+  }
+  setTimeout(function() { mlpMapa.invalidateSize(); }, 50);
+  mlpCapaGeo.clearLayers(); mlpCapaPts.clearLayers();
+
+  const zona = document.getElementById('mlpFiltZona').value;
+  const geoSel = document.getElementById('mlpFiltGeo').value;
+  const limites = {};
+  const limites_ = [];
+  mlpData.geocercas.forEach(function(g) {
+    if (zona && mlpZona_(g.zona) !== zona) return;
+    const col = mlpColor_(g.lim);
+    limites[g.lim] = col;
+    const sel = geoSel && g.nombre === geoSel;
+    const capa = g.tipo === 'Tramo'
+      ? L.polyline(g.pts, { color: col, weight: sel ? 8 : 6, opacity: .85 })
+      : L.polygon(g.pts, { color: col, weight: sel ? 3 : 1.5, fillColor: col, fillOpacity: sel ? .45 : .3 });
+    capa.bindTooltip(exEsc(g.nombre + ' · ' + g.lim + ' km/h' + (g.excesos ? ' · ' + g.excesos + ' excesos' : '')), { sticky: true });
+    capa.addTo(mlpCapaGeo);
+    limites_.push(capa);
+  });
+  document.getElementById('mlpLeyenda').innerHTML = Object.keys(limites).map(Number).sort((a, b) => a - b)
+    .map(l => '<span><i style="background:' + limites[l] + '"></i>' + l + ' km/h</span>').join('') +
+    '<span style="margin-left:auto">● exceso (tamaño = km/h sobre el límite)</span>';
+
+  lista.forEach(function(x) {
+    if (!x.coord) return;
+    const m = L.circleMarker(x.coord, {
+      radius: Math.min(14, 5 + x.exc / 3), color: '#fff', weight: 1.5,
+      fillColor: x.id === mlpSelId ? '#FFD400' : '#E11D48', fillOpacity: .95
+    }).addTo(mlpCapaPts);
+    m.bindTooltip(exEsc(mlpFecha_(x.inicio) + ' · ' + (x.conductor || x.patente) + ' · ' + x.velMax + ' en ' + x.lim + ' (' + x.geocerca + ')'));
+    m.on('click', function() { mlpSeleccionar(x.id); });
+  });
+
+  if (!mlpEncuadrado && limites_.length) {
+    mlpMapa.fitBounds(L.featureGroup(limites_).getBounds(), { padding: [20, 20] });
+    mlpEncuadrado = true;
+  }
+}
+
+function mlpSeleccionar(id) {
+  mlpSelId = id;
+  const x = mlpData && mlpData.excesos.find(e => e.id === id);
+  mlpRender();
+  if (x && x.coord && mlpMapa) mlpMapa.setView(x.coord, Math.max(mlpMapa.getZoom(), 15));
 }
 
 // ============================================================================

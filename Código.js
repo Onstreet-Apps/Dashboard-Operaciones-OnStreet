@@ -252,6 +252,9 @@ function doGet(e) {
     } else if (source === 'excesos') {
       result = getExcesosVelocidad({ token: params.token || null });
 
+    } else if (source === 'excesos_mlp') {
+      result = getExcesosMLP({ token: params.token || null, dias: params.dias || '' });
+
     } else if (source === 'exceso_decidir') {
       result = decidirExcesoVelocidad({
         token: params.token || null, id: params.id || '', fila: params.fila || '',
@@ -5585,4 +5588,327 @@ function verificarLimiteExceso(params) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ============================================================================
+// EXCESOS MLP — medición estricta contra las geocercas de Minera Los Pelambres
+// ============================================================================
+// Solo cuenta los puntos GPS de los móviles de MLP que caen DENTRO de una
+// geocerca MLP (documento "Velocidades de rutas MLP", Skynav). El límite es el
+// de la geocerca, no el de OSM/Orvis. Fuera de las geocercas no se mide nada.
+//
+// Dos pestañas en el Unificador (se crean solas la primera vez):
+//  · "Geocercas MLP": una fila por geocerca. Coordenadas como "lat,lng; lat,lng; …".
+//    Tipo "Polígono" (zona) o "Tramo" (línea de ruta, con ancho en metros).
+//    Se pueden cargar desde el KMZ/KML de Skynav con importarGeocercasMLPDesdeKml.
+//  · "Recorrido MLP": puntos GPS (export de GPS Chile): fecha y hora, patente,
+//    conductor, latitud, longitud, velocidad.
+const MLP_GEOCERCAS_TAB = 'Geocercas MLP';
+const MLP_RECORRIDO_TAB = 'Recorrido MLP';
+const MLP_GEOCERCAS_ENC = ['Nombre', 'Zona', 'Sector', 'Límite km/h', 'Tipo', 'Ancho tramo (m)', 'Coordenadas', 'Activa'];
+const MLP_RECORRIDO_ENC = ['Fecha y hora', 'Patente', 'Conductor', 'Latitud', 'Longitud', 'Velocidad km/h'];
+const MLP_TOLERANCIA_KMH = 0;        // km/h sobre el límite antes de contar exceso
+const MLP_CORTE_EVENTO_SEG = 120;    // si pasan más de 2 min entre puntos, es otro evento
+const MLP_ANCHO_TRAMO_DEF = 30;      // metros (15 a cada lado de la línea)
+const MLP_DIAS_DEF = 31;
+
+function mlpHoja_(nombre, enc) {
+  const ss = SpreadsheetApp.openById(SHEETS.unificador);
+  let sh = ss.getSheetByName(nombre);
+  if (!sh) {
+    sh = ss.insertSheet(nombre);
+    sh.getRange(1, 1, 1, enc.length).setValues([enc]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function mlpIndices_(enc, mapa) {
+  const n = enc.map(function(h) { return normalize_(h); });
+  const idx = {};
+  Object.keys(mapa).forEach(function(k) {
+    idx[k] = -1;
+    for (let i = 0; i < mapa[k].length && idx[k] < 0; i++) idx[k] = n.indexOf(normalize_(mapa[k][i]));
+  });
+  return idx;
+}
+
+function mlpNum_(v) {
+  if (v === '' || v == null) return null;
+  if (typeof v === 'number') return v;
+  const n = Number(String(v).trim().replace(',', '.'));
+  return isNaN(n) ? null : n;
+}
+
+// Fecha con hora: Date, "dd/mm/yyyy hh:mm[:ss]", "dd-mm-yyyy …", "yyyy-mm-dd hh:mm:ss".
+function mlpFechaHora_(v) {
+  if (v instanceof Date) return isNaN(v) ? null : v;
+  const s = String(v || '').trim();
+  if (!s) return null;
+  let m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5], +(m[6] || 0));
+  m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+  const d = new Date(s);
+  return isNaN(d) ? null : d;
+}
+
+function mlpFmt_(d) {
+  return Utilities.formatDate(d, 'America/Santiago', "yyyy-MM-dd'T'HH:mm:ss");
+}
+
+// "lat,lng; lat,lng; …" (también acepta saltos de línea o "lng,lat,alt" de KML si se marca)
+function mlpParseCoords_(s) {
+  return String(s || '').split(/[;\n]+/).map(function(p) {
+    const a = p.trim().split(/\s*,\s*/).map(Number);
+    return (a.length >= 2 && !isNaN(a[0]) && !isNaN(a[1])) ? [a[0], a[1]] : null;
+  }).filter(Boolean);
+}
+
+function mlpBbox_(pts, margenGrados) {
+  const b = [Infinity, Infinity, -Infinity, -Infinity];
+  pts.forEach(function(p) {
+    b[0] = Math.min(b[0], p[0]); b[1] = Math.min(b[1], p[1]);
+    b[2] = Math.max(b[2], p[0]); b[3] = Math.max(b[3], p[1]);
+  });
+  const m = margenGrados || 0;
+  return [b[0] - m, b[1] - m, b[2] + m, b[3] + m];
+}
+
+function mlpEnPoligono_(lat, lng, pts) {
+  let dentro = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const yi = pts[i][0], xi = pts[i][1], yj = pts[j][0], xj = pts[j][1];
+    if (((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi)) dentro = !dentro;
+  }
+  return dentro;
+}
+
+// Distancia en metros de un punto a una polilínea (proyección local equirectangular).
+function mlpDistTramo_(lat, lng, pts) {
+  const kLat = 111320, kLng = 111320 * Math.cos(lat * Math.PI / 180);
+  let min = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const ax = (pts[i][1] - lng) * kLng, ay = (pts[i][0] - lat) * kLat;
+    const bx = (pts[i + 1][1] - lng) * kLng, by = (pts[i + 1][0] - lat) * kLat;
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    let t = l2 ? -(ax * dx + ay * dy) / l2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const px = ax + t * dx, py = ay + t * dy;
+    min = Math.min(min, Math.sqrt(px * px + py * py));
+  }
+  return min;
+}
+
+function leerGeocercasMLP_() {
+  const sh = mlpHoja_(MLP_GEOCERCAS_TAB, MLP_GEOCERCAS_ENC);
+  const vals = sh.getDataRange().getValues();
+  if (vals.length < 2) return [];
+  const ix = mlpIndices_(vals[0], {
+    nombre: ['Nombre'], zona: ['Zona'], sector: ['Sector'], lim: ['Límite km/h', 'Limite km/h', 'Límite', 'Velocidad'],
+    tipo: ['Tipo'], ancho: ['Ancho tramo (m)', 'Ancho'], coords: ['Coordenadas'], activa: ['Activa']
+  });
+  const out = [];
+  for (let r = 1; r < vals.length; r++) {
+    const row = vals[r];
+    const lim = mlpNum_(row[ix.lim]);
+    const pts = mlpParseCoords_(row[ix.coords]);
+    const activa = ix.activa < 0 ? '' : normalize_(row[ix.activa]);
+    if (lim == null || pts.length < 2 || activa === 'no') continue;
+    const tramo = normalize_(row[ix.tipo]).indexOf('tramo') >= 0 || pts.length < 3;
+    const ancho = (ix.ancho >= 0 && mlpNum_(row[ix.ancho])) || MLP_ANCHO_TRAMO_DEF;
+    out.push({
+      id: r + 1, nombre: String(row[ix.nombre] || 'Geocerca ' + (r + 1)).trim(),
+      zona: String(row[ix.zona] || '').trim() || 'Sin zona',
+      sector: String(row[ix.sector] || '').trim(),
+      lim: lim, tipo: tramo ? 'Tramo' : 'Polígono', ancho: ancho, pts: pts,
+      bbox: mlpBbox_(pts, tramo ? ancho / 111000 : 0)
+    });
+  }
+  return out;
+}
+
+// Patentes de los móviles de MLP según Flota (columna "Movil" combinada = patente en J).
+function mlpPatentes_() {
+  const sh = SpreadsheetApp.openById(SHEETS.unificador).getSheetByName('Flota');
+  const set = {};
+  if (!sh) return set;
+  const vals = sh.getDataRange().getDisplayValues();
+  const enc = vals[0].map(function(h) { return normalize_(h); });
+  const iCli = enc.indexOf('cliente');
+  const iCond = enc.indexOf('conductor');
+  const iRee = enc.indexOf('reemplazo');
+  const iPat = enc.indexOf('patente') >= 0 ? enc.indexOf('patente') : 9; // columna J si no hay encabezado
+  for (let r = 1; r < vals.length; r++) {
+    if (normalize_(vals[r][iCli]).indexOf('pelambres') < 0) continue;
+    const info = { cliente: vals[r][iCli], movil: vals[r][1], conductor: iCond >= 0 ? vals[r][iCond] : '' };
+    vals[r].forEach(function(v, c) {
+      // Patente titular ("PATENTE") y la de reemplazo ("Reemplazo").
+      if (c === iPat || c === iRee) {
+        const p = excesosPatenteNorm_(v);
+        if (p) set[p] = info;
+      }
+    });
+  }
+  return set;
+}
+
+function getExcesosMLP(params) {
+  const usuario = verificarToken_((params && params.token) || null);
+  if (!usuario) return { error: 'token_invalido' };
+
+  const dias = Math.max(1, Math.min(366, parseInt((params && params.dias) || MLP_DIAS_DEF, 10) || MLP_DIAS_DEF));
+  const desde = new Date(Date.now() - dias * 86400000);
+  const geocercas = leerGeocercasMLP_();
+  const patentesMLP = mlpPatentes_();
+
+  const shR = mlpHoja_(MLP_RECORRIDO_TAB, MLP_RECORRIDO_ENC);
+  const vals = shR.getLastRow() >= 2 ? shR.getDataRange().getValues() : [MLP_RECORRIDO_ENC];
+  const ix = mlpIndices_(vals[0], {
+    fecha: ['Fecha y hora', 'Fecha Hora', 'Fecha', 'Fecha GPS'], hora: ['Hora'],
+    patente: ['Patente', 'Placa', 'Móvil', 'Movil'], conductor: ['Conductor', 'Nombre Conductor'],
+    lat: ['Latitud', 'Lat'], lng: ['Longitud', 'Lon', 'Lng'], vel: ['Velocidad km/h', 'Velocidad', 'Vel']
+  });
+
+  const puntos = [];
+  let fueraFlota = 0;
+  for (let r = 1; r < vals.length; r++) {
+    const row = vals[r];
+    let f = mlpFechaHora_(row[ix.fecha]);
+    if (f && ix.hora >= 0 && row[ix.hora] !== '') {
+      const h = row[ix.hora] instanceof Date ? [row[ix.hora].getHours(), row[ix.hora].getMinutes(), row[ix.hora].getSeconds()]
+        : String(row[ix.hora]).split(':').map(Number);
+      f = new Date(f.getFullYear(), f.getMonth(), f.getDate(), h[0] || 0, h[1] || 0, h[2] || 0);
+    }
+    const lat = mlpNum_(row[ix.lat]), lng = mlpNum_(row[ix.lng]), vel = mlpNum_(row[ix.vel]);
+    if (!f || f < desde || lat == null || lng == null || vel == null) continue;
+    const pat = ix.patente >= 0 ? excesosPatenteNorm_(row[ix.patente]) : '';
+    if (pat && Object.keys(patentesMLP).length && !patentesMLP[pat]) { fueraFlota++; continue; }
+    puntos.push({ f: f, pat: pat, cond: ix.conductor >= 0 ? String(row[ix.conductor] || '').trim() : '',
+      lat: lat, lng: lng, vel: vel });
+  }
+  puntos.sort(function(a, b) { return (a.pat < b.pat ? -1 : a.pat > b.pat ? 1 : a.f - b.f); });
+
+  // Cada punto: la geocerca más restrictiva que lo contiene.
+  let dentro = 0;
+  const porGeocerca = {};
+  geocercas.forEach(function(g) { porGeocerca[g.id] = { puntos: 0, excesos: 0, velMax: 0 }; });
+  puntos.forEach(function(p) {
+    let g = null;
+    for (let i = 0; i < geocercas.length; i++) {
+      const c = geocercas[i], b = c.bbox;
+      if (p.lat < b[0] || p.lat > b[2] || p.lng < b[1] || p.lng > b[3]) continue;
+      const ok = c.tipo === 'Tramo' ? mlpDistTramo_(p.lat, p.lng, c.pts) <= c.ancho / 2 : mlpEnPoligono_(p.lat, p.lng, c.pts);
+      if (ok && (!g || c.lim < g.lim)) g = c;
+    }
+    p.g = g;
+    if (g) {
+      dentro++;
+      porGeocerca[g.id].puntos++;
+      porGeocerca[g.id].velMax = Math.max(porGeocerca[g.id].velMax, p.vel);
+    }
+  });
+
+  // Agrupar puntos consecutivos sobre el límite, misma patente y geocerca, en eventos.
+  const eventos = [];
+  let ev = null;
+  puntos.forEach(function(p) {
+    const excede = p.g && p.vel > p.g.lim + MLP_TOLERANCIA_KMH;
+    const sigue = ev && excede && ev.pat === p.pat && ev.gid === p.g.id && (p.f - ev.fin) / 1000 <= MLP_CORTE_EVENTO_SEG;
+    if (sigue) {
+      ev.fin = p.f; ev.n++;
+      if (p.vel > ev.velMax) { ev.velMax = p.vel; ev.lat = p.lat; ev.lng = p.lng; }
+      if (!ev.cond && p.cond) ev.cond = p.cond;
+      return;
+    }
+    if (ev) eventos.push(ev);
+    ev = excede ? { pat: p.pat, cond: p.cond, gid: p.g.id, ini: p.f, fin: p.f, n: 1, velMax: p.vel, lat: p.lat, lng: p.lng } : null;
+  });
+  if (ev) eventos.push(ev);
+
+  const gPorId = {};
+  geocercas.forEach(function(g) { gPorId[g.id] = g; });
+  const salida = eventos.map(function(e, i) {
+    const g = gPorId[e.gid];
+    porGeocerca[e.gid].excesos++;
+    const info = patentesMLP[e.pat] || {};
+    return {
+      id: 'MLP-' + e.pat + '-' + e.ini.getTime(),
+      inicio: mlpFmt_(e.ini), fin: mlpFmt_(e.fin),
+      duracionSeg: Math.round((e.fin - e.ini) / 1000), puntos: e.n,
+      patente: e.pat, conductor: e.cond || info.conductor || '',
+      geocerca: g.nombre, zona: g.zona, sector: g.sector, lim: g.lim,
+      velMax: e.velMax, exc: Math.round((e.velMax - g.lim) * 10) / 10,
+      coord: [e.lat, e.lng]
+    };
+  }).reverse();
+
+  return {
+    excesos: salida,
+    geocercas: geocercas.map(function(g) {
+      return { id: g.id, nombre: g.nombre, zona: g.zona, sector: g.sector, lim: g.lim, tipo: g.tipo, ancho: g.ancho,
+        pts: g.pts, puntos: porGeocerca[g.id].puntos, excesos: porGeocerca[g.id].excesos, velMax: porGeocerca[g.id].velMax };
+    }),
+    resumen: {
+      dias: dias, puntosLeidos: puntos.length, puntosDentro: dentro, puntosFuera: puntos.length - dentro,
+      fueraFlota: fueraFlota, patentes: Object.keys(patentesMLP), tolerancia: MLP_TOLERANCIA_KMH
+    },
+    lastUpdated: new Date().toISOString()
+  };
+}
+
+// Carga las geocercas desde el KMZ o KML de Skynav guardado en Drive.
+// Uso (una vez, desde el editor): importarGeocercasMLPDesdeKml('ID_DEL_ARCHIVO_EN_DRIVE')
+// El límite se toma del primer número del nombre o la descripción de cada
+// geocerca (p. ej. "Los Vilos 50 km/h"); si no trae número queda vacío para
+// completarlo a mano. Reemplaza el contenido de la pestaña "Geocercas MLP".
+function importarGeocercasMLPDesdeKml(fileId) {
+  const blob = DriveApp.getFileById(fileId).getBlob();
+  let texto;
+  try {
+    const kml = Utilities.unzip(blob.setContentType('application/zip')).filter(function(b) { return /\.kml$/i.test(b.getName()); })[0];
+    texto = kml ? kml.getDataAsString('UTF-8') : null;
+  } catch (e) { texto = null; }
+  if (!texto) texto = blob.getDataAsString('UTF-8');
+
+  const raiz = XmlService.parse(texto).getRootElement();
+  const filas = [];
+  function hijos(el, nombre) { return el.getChildren().filter(function(c) { return c.getName() === nombre; }); }
+  function buscar(el, nombre, acc) {
+    el.getChildren().forEach(function(c) { if (c.getName() === nombre) acc.push(c); buscar(c, nombre, acc); });
+    return acc;
+  }
+  function textoHijo(el, nombre) { const h = hijos(el, nombre)[0]; return h ? h.getText().trim() : ''; }
+  function carpeta(el) {
+    const nombres = [];
+    let p = el.getParentElement();
+    while (p) { if (p.getName() === 'Folder') nombres.unshift(textoHijo(p, 'name')); p = p.getParentElement(); }
+    return nombres.filter(Boolean).join(' / ');
+  }
+  function aCoords(t) {
+    return t.trim().split(/\s+/).map(function(c) { const a = c.split(','); return Number(a[1]).toFixed(6) + ',' + Number(a[0]).toFixed(6); }).join('; ');
+  }
+
+  buscar(raiz, 'Placemark', []).forEach(function(pm) {
+    const nombre = textoHijo(pm, 'name');
+    const desc = textoHijo(pm, 'description');
+    const num = (nombre + ' ' + desc).match(/(\d{2,3})\s*(km|$|\b)/i);
+    const ruta = carpeta(pm);
+    const zona = /interior/i.test(ruta + nombre) ? 'Interior' : (/exterior/i.test(ruta + nombre) ? 'Exterior' : '');
+    buscar(pm, 'Polygon', []).forEach(function(pol) {
+      const outer = buscar(pol, 'outerBoundaryIs', [])[0];
+      const c = outer && buscar(outer, 'coordinates', [])[0];
+      if (c) filas.push([nombre, zona, ruta, num ? Number(num[1]) : '', 'Polígono', '', aCoords(c.getText()), 'Sí']);
+    });
+    buscar(pm, 'LineString', []).forEach(function(ls) {
+      const c = buscar(ls, 'coordinates', [])[0];
+      if (c) filas.push([nombre, zona, ruta, num ? Number(num[1]) : '', 'Tramo', MLP_ANCHO_TRAMO_DEF, aCoords(c.getText()), 'Sí']);
+    });
+  });
+
+  const sh = mlpHoja_(MLP_GEOCERCAS_TAB, MLP_GEOCERCAS_ENC);
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).clearContent();
+  if (filas.length) sh.getRange(2, 1, filas.length, MLP_GEOCERCAS_ENC.length).setValues(filas);
+  Logger.log('Geocercas MLP importadas: ' + filas.length + ' (sin límite: ' +
+    filas.filter(function(f) { return f[3] === ''; }).length + ')');
 }
