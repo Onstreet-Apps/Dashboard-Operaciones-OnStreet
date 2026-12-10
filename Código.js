@@ -12,8 +12,15 @@ const SHEETS = {
   gpsRealTime:          '1r5r9p2byBh15ovWwpgL75FTLUxD6Zlb-HmFtCqPhu3k',
   informesGPS:          '1sbkeem-7PiPpfYsZByzosdrcacsdKQqSYbiQRKuRakY',
   transformCalendarios: '1vtTdj3RSdTNhYPVlpuzQ5bY7_D3aMRFyTiQWlb2oMRI',
-  flotaPanel:           '1wcSDazwh82as49Ti1tFKiFdPY1D8od42dxGUHFWFW_A'
+  flotaPanel:           '1wcSDazwh82as49Ti1tFKiFdPY1D8od42dxGUHFWFW_A',
+  iniciosNuevo:         '1e9T1xnXJeE9ayTfNqqeEHGV-fR17QV9Kurclz94wmZY'  // "Inicios de Rutas" (nueva forma de inicio)
 };
+
+// Nueva forma de inicio/término de ruta (en prueba): se leen EN ADICIÓN a
+// "Inicio de Ruta" / "Termino de Ruta" del Unificador, sin reemplazarlas.
+const INICIOS_NUEVO_TAB = 'Inicio';                 // en SHEETS.iniciosNuevo
+const FINALIZADOS_SHEET_TAB = 'Finalizados';        // en SHEETS.finalizados
+const FINALIZADOS_FILAS_RECIENTES = 3000;           // la hoja es enorme: solo se leen las últimas filas
 
 const SUPERVISIONES_TAB = 'Resumen Supervisiones 2026';
 const FINALIZADOS_TAB = 'Finalizados Dashboard'; // pestaña interna en Unificador
@@ -244,6 +251,9 @@ function doGet(e) {
 
     } else if (source === 'excesos') {
       result = getExcesosVelocidad({ token: params.token || null });
+
+    } else if (source === 'excesos_mlp') {
+      result = getExcesosMLP({ token: params.token || null, dias: params.dias || '' });
 
     } else if (source === 'exceso_decidir') {
       result = decidirExcesoVelocidad({
@@ -2320,7 +2330,7 @@ function readUnificador(flotaInfo, fechaParam) {
   targetDate.setHours(0, 0, 0, 0);
   const today = targetDate;
 
-  const inicios = readRouteEvents(ss, 'Inicio de Ruta', today, {
+  const iniciosAntiguos = readRouteEvents(ss, 'Inicio de Ruta', today, {
     fecha: 'Fecha', cliente: 'Cliente', movil: 'Móvil',
     conductor: 'Nombre Conductor', hora: 'Hora', comuna: 'Comuna',
     comentario: 'Comentario', lugar: 'Lugar de Atención',
@@ -2328,11 +2338,20 @@ function readUnificador(flotaInfo, fechaParam) {
   });
 
   // ↓ Ahora también leemos "Hora" en términos para detectar orden cronológico
-  const terminos = readRouteEvents(ss, 'Termino de Ruta', today, {
+  const terminosAntiguos = readRouteEvents(ss, 'Termino de Ruta', today, {
     fecha: 'Fecha', cliente: 'Cliente', movil: 'Móvil',
     conductor: 'Nombre Conductor', hora: 'Hora', comentario: 'Comentario',
     indicadores: 'Indicadores', comuna: 'Comuna'
   });
+
+  // Nueva forma de inicio/término (en prueba): se suman a las hojas de siempre.
+  // Si una misma ruta quedó registrada en ambos sistemas se cuenta una sola vez.
+  // De las fuentes nuevas solo se toman móviles que existen en Flota: así los
+  // registros de prueba (clientes/móviles inventados) no aparecen en el dashboard.
+  const enFlota = new Set(flota.map(function(f){ return normalize_(f.cliente) + '|' + normalize_(f.movil); }));
+  const soloFlota = function(e){ return enFlota.has(normalize_(e.cliente) + '|' + normalize_(e.movil)); };
+  const inicios = fusionarEventosRuta_(iniciosAntiguos, leerIniciosNuevo_(today).filter(soloFlota));
+  const terminos = fusionarEventosRuta_(terminosAntiguos, leerTerminosFinalizados_(today).filter(soloFlota));
 
   // Historial de inicios (para sugerir titular: un reemplazo con racha larga)
   let histInicios = {};
@@ -2396,6 +2415,7 @@ function readUnificador(flotaInfo, fechaParam) {
         comuna: ini.comuna || '',
         lugar: ini.lugar || '',
         idItem: ini.idItem || '',
+        origen: ini.origen || 'antiguo',
         rowIdx: ini.rowIdx || 0,
         _sheetRow: ini.rowIdx || 0
       };
@@ -2468,6 +2488,8 @@ function readUnificador(flotaInfo, fechaParam) {
       comentarioInicio: cantInicios > 0 ? String(inisArr[0].comentario || '').slice(0, 150) : '',
       comentarioTermino: cantTerminos > 0 ? String(tersArr[cantTerminos - 1].comentario || '').slice(0, 150) : '',
       horaTermino: cantTerminos > 0 ? (tersArr[cantTerminos - 1].hora || '') : '',
+      origenInicios: inisArr.map(function(e){ return e.origen || 'antiguo'; }),
+      origenTerminos: tersArr.map(function(e){ return e.origen || 'antiguo'; }),
       lastInicioRowIdx: cantInicios > 0 ? (inisArr[cantInicios - 1].rowIdx || 0) : 0,
       lastInicioIdItem: cantInicios > 0 ? (inisArr[cantInicios - 1].idItem || '') : '',
       esMovilDeReemplazo: false,
@@ -2497,7 +2519,7 @@ function readUnificador(flotaInfo, fechaParam) {
       atenciones: 0, actividadTotal: 0, breakdown: [],
       tieneReemplazo: false, esMovilDeReemplazo: true,
       dobleInicioSinTermino: false, multiplesRutas: cantI > 1,
-      alertasInicio: inisArr.map(function(i){ return { hora: i.hora, conductor: i.conductor, esReemplazo: false, reemplazaA: '', _sheetRow: i.rowIdx || 0, rowIdx: i.rowIdx || 0 }; }),
+      alertasInicio: inisArr.map(function(i){ return { hora: i.hora, conductor: i.conductor, esReemplazo: false, reemplazaA: '', origen: i.origen || 'antiguo', _sheetRow: i.rowIdx || 0, rowIdx: i.rowIdx || 0 }; }),
       lastInicioRowIdx: ini.rowIdx || 0, lastInicioIdItem: ini.idItem || '',
       _canEditFlota: false
     });
@@ -2538,7 +2560,10 @@ function readUnificador(flotaInfo, fechaParam) {
       movilesConDobleInicioSinTermino: movilesConDobleInicioSinTermino,
       rutasEnCurso: Math.max(0, totalInicios - totalTerminos),
       totalActividad: totalActividad,
-      totalAtenciones: totalActividad
+      totalAtenciones: totalActividad,
+      // Seguimiento de la nueva forma de inicio/término: cuántos vinieron de cada sistema
+      iniciosPorOrigen: contarPorOrigen_(inicios),
+      terminosPorOrigen: contarPorOrigen_(terminos)
     }
   };
 }
@@ -2668,6 +2693,137 @@ function readRouteEvents(ss, sheetName, targetDate, colMap) {
   return eventos;
 }
 
+// Hora "HH:MM" de un valor de celda, o '' si no trae hora (una fecha a medianoche
+// no cuenta como hora real).
+function horaDeCelda_(v) {
+  if (!v) return '';
+  if (v instanceof Date) return (v.getHours() || v.getMinutes()) ? formatTime(v) : '';
+  const m = String(v).match(/(\d{1,2}):(\d{2})/);
+  return m ? m[1].padStart(2, '0') + ':' + m[2] : '';
+}
+
+// Lee eventos de ruta (inicios o términos) de una hoja externa para un día.
+// - colMap: campo -> [posibles encabezados] (se comparan normalizados).
+// - opts.ultimasFilas: si se indica, solo lee el encabezado + las últimas N filas.
+// - opts.horaDesde: campos (de colMap) de donde sacar la hora si no hay campo 'hora'.
+// - opts.origen: etiqueta que se guarda en cada evento.
+// Nunca lanza: si algo falla, deja log y devuelve [] para no romper el dashboard.
+function leerEventosHojaExterna_(spreadsheetId, tabName, targetDate, colMap, opts) {
+  opts = opts || {};
+  try {
+    const sheet = SpreadsheetApp.openById(spreadsheetId).getSheetByName(tabName);
+    if (!sheet) { Logger.log('leerEventosHojaExterna_: pestaña "' + tabName + '" no encontrada'); return []; }
+    const lastRow = sheet.getLastRow(), lastCol = sheet.getLastColumn();
+    if (lastRow < 2) return [];
+
+    const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function(h){ return normalize_(h); });
+    const idx = {};
+    Object.keys(colMap).forEach(function(field){
+      idx[field] = -1;
+      for (let i = 0; i < colMap[field].length && idx[field] < 0; i++) idx[field] = headers.indexOf(normalize_(colMap[field][i]));
+    });
+    if (idx.fecha < 0 || idx.cliente < 0 || idx.movil < 0) {
+      Logger.log('leerEventosHojaExterna_: faltan columnas Fecha/Cliente/Móvil en "' + tabName + '"');
+      return [];
+    }
+
+    const desde = opts.ultimasFilas ? Math.max(2, lastRow - opts.ultimasFilas + 1) : 2;
+    const values = sheet.getRange(desde, 1, lastRow - desde + 1, lastCol).getValues();
+
+    const targetDay = formatDateISO(targetDate);
+    const eventos = [];
+    values.forEach(function(row){
+      const fecha = parseFlexibleDate(row[idx.fecha]);
+      if (!fecha || isNaN(fecha.getTime()) || formatDateISO(fecha) !== targetDay) return;
+      const evt = { fecha: targetDay, rowIdx: 0, origen: opts.origen || 'nuevo' };
+      Object.keys(idx).forEach(function(field){
+        if (field === 'fecha' || idx[field] < 0) return;
+        const v = row[idx[field]];
+        evt[field] = field === 'hora' ? horaDeCelda_(v) : String(v || '').trim();
+      });
+      if (!evt.hora) {
+        const fuentes = ['fecha'].concat(opts.horaDesde || []);
+        for (let i = 0; i < fuentes.length && !evt.hora; i++) {
+          if (idx[fuentes[i]] >= 0) evt.hora = horaDeCelda_(row[idx[fuentes[i]]]);
+        }
+      }
+      if (evt.cliente && evt.movil) eventos.push(evt);
+    });
+    return eventos;
+  } catch (e) {
+    Logger.log('leerEventosHojaExterna_(' + tabName + '): ' + e);
+    return [];
+  }
+}
+
+// Inicios de la nueva forma de inicio de ruta (planilla "Inicios de Rutas").
+function leerIniciosNuevo_(targetDate) {
+  return leerEventosHojaExterna_(SHEETS.iniciosNuevo, INICIOS_NUEVO_TAB, targetDate, {
+    fecha: ['Fecha'], cliente: ['Cliente'], movil: ['Móvil', 'Movil'],
+    // La app nueva aún no guarda la hora; cuando la agregue, cualquiera de estos nombres sirve.
+    // Si en cambio la mete dentro de "Fecha" o "Enviado a Ruta" (fecha + hora), también se toma.
+    conductor: ['Conductor', 'Nombre Conductor'],
+    hora: ['Hora', 'Hora Inicio', 'Hora de Inicio', 'Hora Inicio Ruta', 'Hora de Inicio de Ruta', 'Hora Envio', 'Hora Envío'],
+    comuna: ['Comuna'], lugar: ['Lugar de Atencion', 'Lugar de Atención'],
+    comentario: ['Comentario'], enviado: ['Enviado a Ruta'], region: ['Region', 'Región']
+  }, { horaDesde: ['enviado'], origen: 'nuevo' });
+}
+
+// Términos registrados directamente en la planilla "Finalizados".
+function leerTerminosFinalizados_(targetDate) {
+  return leerEventosHojaExterna_(SHEETS.finalizados, FINALIZADOS_SHEET_TAB, targetDate, {
+    fecha: ['Fecha'], cliente: ['Cliente'], movil: ['Notacion', 'Notación', 'Móvil', 'Movil'],
+    conductor: ['Conductor', 'Nombre Conductor'], hora: ['Hora Termino', 'Hora Término'],
+    comuna: ['Comuna'], comentario: ['Comentario'], indicadores: ['Indicadores'],
+    region: ['Region', 'Región'], idItem: ['ID']
+  }, { ultimasFilas: FINALIZADOS_FILAS_RECIENTES, origen: 'nuevo' });
+}
+
+// Junta eventos del sistema antiguo y del nuevo sin contar dos veces la misma ruta.
+// Por móvil, se ordenan ambas listas por hora y se emparejan 1 a 1: el par queda como
+// un solo evento (origen 'ambos', datos del antiguo y huecos completados con el nuevo);
+// lo que sobra de cualquiera de las dos listas se agrega tal cual.
+function fusionarEventosRuta_(antiguos, nuevos) {
+  function agrupar(arr) {
+    const g = {};
+    arr.forEach(function(e){
+      const k = normalize_(e.cliente) + '|' + normalize_(e.movil);
+      (g[k] = g[k] || []).push(e);
+    });
+    Object.keys(g).forEach(function(k){
+      g[k].sort(function(a, b){ return String(a.hora || '').localeCompare(String(b.hora || '')); });
+    });
+    return g;
+  }
+  const gA = agrupar(antiguos), gN = agrupar(nuevos);
+  const keys = {};
+  Object.keys(gA).concat(Object.keys(gN)).forEach(function(k){ keys[k] = true; });
+
+  const out = [];
+  Object.keys(keys).forEach(function(k){
+    const a = gA[k] || [], n = gN[k] || [];
+    for (let i = 0; i < Math.max(a.length, n.length); i++) {
+      if (a[i] && n[i]) {
+        const e = Object.assign({}, a[i], { origen: 'ambos' });
+        Object.keys(n[i]).forEach(function(f){ if (!e[f] && n[i][f]) e[f] = n[i][f]; });
+        out.push(e);
+      } else if (a[i]) {
+        out.push(Object.assign({}, a[i], { origen: 'antiguo' }));
+      } else {
+        out.push(n[i]);
+      }
+    }
+  });
+  return out;
+}
+
+// Cuenta eventos por origen: { antiguo, nuevo, ambos }.
+function contarPorOrigen_(eventos) {
+  const c = { antiguo: 0, nuevo: 0, ambos: 0 };
+  eventos.forEach(function(e){ if (c[e.origen] !== undefined) c[e.origen]++; });
+  return c;
+}
+
 // Nombres de conductor que no son una persona real (no pueden ser titular sugerido)
 function esConductorValido_(c) {
   const n = normalize_(c);
@@ -2722,6 +2878,12 @@ function readHistorialInicios_(ss, hastaFecha, dias) {
   // 2) Días recientes aún no archivados
   scan_(ss.getSheetByName('Inicio de Ruta'),
         { fecha: ['Fecha'], cliente: ['Cliente'], movil: ['Móvil', 'Movil'], conductor: ['Nombre Conductor', 'Conductor'] });
+
+  // 3) Nueva forma de inicio de ruta (planilla "Inicios de Rutas")
+  try {
+    scan_(SpreadsheetApp.openById(SHEETS.iniciosNuevo).getSheetByName(INICIOS_NUEVO_TAB),
+          { fecha: ['Fecha'], cliente: ['Cliente'], movil: ['Móvil', 'Movil'], conductor: ['Conductor', 'Nombre Conductor'] });
+  } catch (e) { /* seguir con lo que haya */ }
 
   const hist = {};
   Object.keys(porMovil).forEach(function(key){
@@ -4656,6 +4818,23 @@ function debugFinalizados() {
   }
 }
 
+// Diagnóstico de la nueva forma de inicio/término: qué lee de cada fuente para una
+// fecha (cambiar `fecha` a mano; vacío = hoy) y cómo queda la fusión.
+function debugRutasNuevoSistema() {
+  const fecha = '';
+  const dia = fecha ? parseFlexibleDate(fecha) : new Date();
+  dia.setHours(0, 0, 0, 0);
+  const ini = leerIniciosNuevo_(dia);
+  const ter = leerTerminosFinalizados_(dia);
+  Logger.log('Inicios nuevos (' + INICIOS_NUEVO_TAB + '): ' + ini.length);
+  ini.forEach(function(e){ Logger.log('  ' + e.hora + ' | ' + e.cliente + ' / ' + e.movil + ' | ' + e.conductor); });
+  Logger.log('Términos en Finalizados: ' + ter.length);
+  ter.forEach(function(e){ Logger.log('  ' + e.hora + ' | ' + e.cliente + ' / ' + e.movil + ' | ' + e.conductor); });
+  const u = readUnificador(null, formatDateISO(dia));
+  Logger.log('Inicios por origen: ' + JSON.stringify(u.stats.iniciosPorOrigen));
+  Logger.log('Términos por origen: ' + JSON.stringify(u.stats.terminosPorOrigen));
+}
+
 function debugSupervisiones() {
   const flotaInfo = readFlota();
   Logger.log('Flota: ' + flotaInfo.flota.length + ' móviles');
@@ -5100,6 +5279,57 @@ function excesosNum_(v) {
   return isNaN(n) ? null : n;
 }
 
+// Patentes de reemplazo: en Flota, la columna "Reemplazo" guarda la patente del
+// auto que está cubriendo esa oficina. Las fórmulas de "Excesos de velocidad"
+// solo buscan la patente titular (Flota col. J), así que un auto de reemplazo
+// queda "Sin asignación". Acá se arma patente → oficina para completarlo.
+function excesosPatenteNorm_(p) {
+  return String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function excesosVacio_(s) {
+  const n = normalize_(s);
+  return !n || n === 'sin asignacion';
+}
+
+function excesosMapaReemplazos_(ss) {
+  const mapa = {};
+  const sh = (ss || SpreadsheetApp.openById(SHEETS.unificador)).getSheetByName('Flota');
+  if (!sh || sh.getLastRow() < 2) return mapa;
+  const valores = sh.getDataRange().getDisplayValues();
+  const enc = valores[0].map(function(h) { return normalize_(h); });
+  function c(nombre) { return enc.indexOf(normalize_(nombre)); } // primera coincidencia
+  const iRee = c('Reemplazo');
+  if (iRee < 0) return mapa;
+  const iCli = c('Cliente'), iMov = c('Móvil'), iCond = c('Conductor'),
+        iKam = c('KAM'), iCorreo = c('Correo KAM');
+  for (let r = 1; r < valores.length; r++) {
+    const row = valores[r];
+    const pat = excesosPatenteNorm_(row[iRee]);
+    if (!pat) continue;
+    const cliente = iCli >= 0 ? String(row[iCli]).trim() : '';
+    const movil = iMov >= 0 ? String(row[iMov]).trim() : '';
+    mapa[pat] = {
+      cliente: cliente,
+      movil: (cliente + ' ' + movil).trim(),
+      conductor: iCond >= 0 ? String(row[iCond]).trim() : '',
+      jefe: iKam >= 0 ? String(row[iKam]).trim() : '',
+      correoKam: iCorreo >= 0 ? String(row[iCorreo]).trim() : ''
+    };
+  }
+  return mapa;
+}
+
+// "Control de registro" recalculado igual que la fórmula de la hoja, para un
+// exceso que la hoja marcó "Revisar asignación en Flota" pero que sí tiene
+// oficina por reemplazo.
+function excesosControlReemplazo_(control, decision, motivo) {
+  if (control !== 'Revisar asignación en Flota') return control;
+  if (!decision || decision === 'Pendiente' || decision === 'En revisión') return 'Pendiente de revisión';
+  if (!motivo) return 'Falta motivo / descargo';
+  return 'Revisión documentada';
+}
+
 function getExcesosVelocidad(params) {
   const usuario = verificarToken_((params && params.token) || null);
   if (!usuario) return { error: 'token_invalido' };
@@ -5108,6 +5338,7 @@ function getExcesosVelocidad(params) {
   const col = excesosColumnas_(sh);
   const ultimaFila = sh.getLastRow();
   const excesos = [];
+  let reemplazos = null;
 
   if (ultimaFila > EXCESOS_FILA_ENC) {
     const rango = sh.getRange(EXCESOS_FILA_ENC + 1, 1, ultimaFila - EXCESOS_FILA_ENC, col._ultima);
@@ -5118,7 +5349,19 @@ function getExcesosVelocidad(params) {
       if (!id) return;
       function v(k) { return col[k] ? row[col[k] - 1] : ''; }
       function t(k) { return col[k] ? String(textos[i][col[k] - 1] || '').trim() : ''; }
-      const jefe = t('jefe'), correoKam = t('correoKam');
+      let jefe = t('jefe'), correoKam = t('correoKam');
+      let movil = t('movil'), cliente = t('cliente'), condVig = t('condVig'), control = t('control');
+      // Patente sin asignación: ¿es el auto de reemplazo de alguna oficina?
+      if (excesosVacio_(jefe) && excesosVacio_(movil)) {
+        if (!reemplazos) reemplazos = excesosMapaReemplazos_();
+        const r = reemplazos[excesosPatenteNorm_(t('patente'))];
+        if (r) {
+          jefe = r.jefe; movil = r.movil; cliente = r.cliente;
+          if (excesosVacio_(correoKam)) correoKam = r.correoKam;
+          if (excesosVacio_(condVig)) condVig = r.conductor;
+          control = excesosControlReemplazo_(control, t('decision'), t('motivo'));
+        }
+      }
       const evidencia = t('evidencia');
       excesos.push({
         fila: EXCESOS_FILA_ENC + 1 + i,
@@ -5127,9 +5370,9 @@ function getExcesosVelocidad(params) {
         patente: t('patente'),
         decision: t('decision') || 'Pendiente',
         jefe: jefe, correoKam: correoKam,
-        movil: t('movil'), cliente: t('cliente'), control: t('control'),
-        conductor: t('condInicio') && t('condInicio') !== 'Sin inicio de ruta' ? t('condInicio') : (t('condGps') || t('condVig')),
-        condGps: t('condGps'), condVig: t('condVig'), condInicio: t('condInicio'),
+        movil: movil, cliente: cliente, control: control,
+        conductor: t('condInicio') && t('condInicio') !== 'Sin inicio de ruta' ? t('condInicio') : (t('condGps') || condVig),
+        condGps: t('condGps'), condVig: condVig, condInicio: t('condInicio'),
         titular: t('titular'),
         validadosCond: excesosNum_(v('validadosCond')),
         vel: excesosNum_(v('vel')), lim: excesosNum_(v('lim')), exc: excesosNum_(v('exc')),
@@ -5196,8 +5439,17 @@ function decidirExcesoVelocidad(params) {
       fila = EXCESOS_FILA_ENC + 1 + i;
     }
 
-    const jefe = col.jefe ? sh.getRange(fila, col.jefe).getDisplayValue() : '';
-    const correoKam = col.correoKam ? sh.getRange(fila, col.correoKam).getDisplayValue() : '';
+    let jefe = col.jefe ? sh.getRange(fila, col.jefe).getDisplayValue() : '';
+    let correoKam = col.correoKam ? sh.getRange(fila, col.correoKam).getDisplayValue() : '';
+    const movilHoja = col.movil ? sh.getRange(fila, col.movil).getDisplayValue() : '';
+    let reemplazo = null;
+    if (excesosVacio_(jefe) && excesosVacio_(movilHoja) && col.patente) {
+      reemplazo = excesosMapaReemplazos_()[excesosPatenteNorm_(sh.getRange(fila, col.patente).getDisplayValue())] || null;
+      if (reemplazo) {
+        jefe = reemplazo.jefe;
+        if (excesosVacio_(correoKam)) correoKam = reemplazo.correoKam;
+      }
+    }
     if (!excesosPuedeDecidir_(usuario, jefe, correoKam)) {
       return { error: 'Solo el jefe de este móvil (' + (jefe || 'sin asignar') + ') o gerencia / prevención de riesgos pueden decidir este exceso' };
     }
@@ -5218,7 +5470,10 @@ function decidirExcesoVelocidad(params) {
       motivo: decision === 'Pendiente' ? '' : motivo,
       revisadoPor: quien,
       fechaRevision: Utilities.formatDate(ahora, 'America/Santiago', 'dd/MM/yyyy HH:mm'),
-      control: col.control ? sh.getRange(fila, col.control).getDisplayValue() : ''
+      control: (function() {
+        const c = col.control ? sh.getRange(fila, col.control).getDisplayValue() : '';
+        return reemplazo ? excesosControlReemplazo_(c, decision, decision === 'Pendiente' ? '' : motivo) : c;
+      })()
     };
   } finally {
     lock.releaseLock();
@@ -5333,4 +5588,327 @@ function verificarLimiteExceso(params) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ============================================================================
+// EXCESOS MLP — medición estricta contra las geocercas de Minera Los Pelambres
+// ============================================================================
+// Solo cuenta los puntos GPS de los móviles de MLP que caen DENTRO de una
+// geocerca MLP (documento "Velocidades de rutas MLP", Skynav). El límite es el
+// de la geocerca, no el de OSM/Orvis. Fuera de las geocercas no se mide nada.
+//
+// Dos pestañas en el Unificador (se crean solas la primera vez):
+//  · "Geocercas MLP": una fila por geocerca. Coordenadas como "lat,lng; lat,lng; …".
+//    Tipo "Polígono" (zona) o "Tramo" (línea de ruta, con ancho en metros).
+//    Se pueden cargar desde el KMZ/KML de Skynav con importarGeocercasMLPDesdeKml.
+//  · "Recorrido MLP": puntos GPS (export de GPS Chile): fecha y hora, patente,
+//    conductor, latitud, longitud, velocidad.
+const MLP_GEOCERCAS_TAB = 'Geocercas MLP';
+const MLP_RECORRIDO_TAB = 'Recorrido MLP';
+const MLP_GEOCERCAS_ENC = ['Nombre', 'Zona', 'Sector', 'Límite km/h', 'Tipo', 'Ancho tramo (m)', 'Coordenadas', 'Activa'];
+const MLP_RECORRIDO_ENC = ['Fecha y hora', 'Patente', 'Conductor', 'Latitud', 'Longitud', 'Velocidad km/h'];
+const MLP_TOLERANCIA_KMH = 0;        // km/h sobre el límite antes de contar exceso
+const MLP_CORTE_EVENTO_SEG = 120;    // si pasan más de 2 min entre puntos, es otro evento
+const MLP_ANCHO_TRAMO_DEF = 30;      // metros (15 a cada lado de la línea)
+const MLP_DIAS_DEF = 31;
+
+function mlpHoja_(nombre, enc) {
+  const ss = SpreadsheetApp.openById(SHEETS.unificador);
+  let sh = ss.getSheetByName(nombre);
+  if (!sh) {
+    sh = ss.insertSheet(nombre);
+    sh.getRange(1, 1, 1, enc.length).setValues([enc]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function mlpIndices_(enc, mapa) {
+  const n = enc.map(function(h) { return normalize_(h); });
+  const idx = {};
+  Object.keys(mapa).forEach(function(k) {
+    idx[k] = -1;
+    for (let i = 0; i < mapa[k].length && idx[k] < 0; i++) idx[k] = n.indexOf(normalize_(mapa[k][i]));
+  });
+  return idx;
+}
+
+function mlpNum_(v) {
+  if (v === '' || v == null) return null;
+  if (typeof v === 'number') return v;
+  const n = Number(String(v).trim().replace(',', '.'));
+  return isNaN(n) ? null : n;
+}
+
+// Fecha con hora: Date, "dd/mm/yyyy hh:mm[:ss]", "dd-mm-yyyy …", "yyyy-mm-dd hh:mm:ss".
+function mlpFechaHora_(v) {
+  if (v instanceof Date) return isNaN(v) ? null : v;
+  const s = String(v || '').trim();
+  if (!s) return null;
+  let m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5], +(m[6] || 0));
+  m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+  const d = new Date(s);
+  return isNaN(d) ? null : d;
+}
+
+function mlpFmt_(d) {
+  return Utilities.formatDate(d, 'America/Santiago', "yyyy-MM-dd'T'HH:mm:ss");
+}
+
+// "lat,lng; lat,lng; …" (también acepta saltos de línea o "lng,lat,alt" de KML si se marca)
+function mlpParseCoords_(s) {
+  return String(s || '').split(/[;\n]+/).map(function(p) {
+    const a = p.trim().split(/\s*,\s*/).map(Number);
+    return (a.length >= 2 && !isNaN(a[0]) && !isNaN(a[1])) ? [a[0], a[1]] : null;
+  }).filter(Boolean);
+}
+
+function mlpBbox_(pts, margenGrados) {
+  const b = [Infinity, Infinity, -Infinity, -Infinity];
+  pts.forEach(function(p) {
+    b[0] = Math.min(b[0], p[0]); b[1] = Math.min(b[1], p[1]);
+    b[2] = Math.max(b[2], p[0]); b[3] = Math.max(b[3], p[1]);
+  });
+  const m = margenGrados || 0;
+  return [b[0] - m, b[1] - m, b[2] + m, b[3] + m];
+}
+
+function mlpEnPoligono_(lat, lng, pts) {
+  let dentro = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const yi = pts[i][0], xi = pts[i][1], yj = pts[j][0], xj = pts[j][1];
+    if (((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi)) dentro = !dentro;
+  }
+  return dentro;
+}
+
+// Distancia en metros de un punto a una polilínea (proyección local equirectangular).
+function mlpDistTramo_(lat, lng, pts) {
+  const kLat = 111320, kLng = 111320 * Math.cos(lat * Math.PI / 180);
+  let min = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const ax = (pts[i][1] - lng) * kLng, ay = (pts[i][0] - lat) * kLat;
+    const bx = (pts[i + 1][1] - lng) * kLng, by = (pts[i + 1][0] - lat) * kLat;
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    let t = l2 ? -(ax * dx + ay * dy) / l2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const px = ax + t * dx, py = ay + t * dy;
+    min = Math.min(min, Math.sqrt(px * px + py * py));
+  }
+  return min;
+}
+
+function leerGeocercasMLP_() {
+  const sh = mlpHoja_(MLP_GEOCERCAS_TAB, MLP_GEOCERCAS_ENC);
+  const vals = sh.getDataRange().getValues();
+  if (vals.length < 2) return [];
+  const ix = mlpIndices_(vals[0], {
+    nombre: ['Nombre'], zona: ['Zona'], sector: ['Sector'], lim: ['Límite km/h', 'Limite km/h', 'Límite', 'Velocidad'],
+    tipo: ['Tipo'], ancho: ['Ancho tramo (m)', 'Ancho'], coords: ['Coordenadas'], activa: ['Activa']
+  });
+  const out = [];
+  for (let r = 1; r < vals.length; r++) {
+    const row = vals[r];
+    const lim = mlpNum_(row[ix.lim]);
+    const pts = mlpParseCoords_(row[ix.coords]);
+    const activa = ix.activa < 0 ? '' : normalize_(row[ix.activa]);
+    if (lim == null || pts.length < 2 || activa === 'no') continue;
+    const tramo = normalize_(row[ix.tipo]).indexOf('tramo') >= 0 || pts.length < 3;
+    const ancho = (ix.ancho >= 0 && mlpNum_(row[ix.ancho])) || MLP_ANCHO_TRAMO_DEF;
+    out.push({
+      id: r + 1, nombre: String(row[ix.nombre] || 'Geocerca ' + (r + 1)).trim(),
+      zona: String(row[ix.zona] || '').trim() || 'Sin zona',
+      sector: String(row[ix.sector] || '').trim(),
+      lim: lim, tipo: tramo ? 'Tramo' : 'Polígono', ancho: ancho, pts: pts,
+      bbox: mlpBbox_(pts, tramo ? ancho / 111000 : 0)
+    });
+  }
+  return out;
+}
+
+// Patentes de los móviles de MLP según Flota (columna "Movil" combinada = patente en J).
+function mlpPatentes_() {
+  const sh = SpreadsheetApp.openById(SHEETS.unificador).getSheetByName('Flota');
+  const set = {};
+  if (!sh) return set;
+  const vals = sh.getDataRange().getDisplayValues();
+  const enc = vals[0].map(function(h) { return normalize_(h); });
+  const iCli = enc.indexOf('cliente');
+  const iCond = enc.indexOf('conductor');
+  const iRee = enc.indexOf('reemplazo');
+  const iPat = enc.indexOf('patente') >= 0 ? enc.indexOf('patente') : 9; // columna J si no hay encabezado
+  for (let r = 1; r < vals.length; r++) {
+    if (normalize_(vals[r][iCli]).indexOf('pelambres') < 0) continue;
+    const info = { cliente: vals[r][iCli], movil: vals[r][1], conductor: iCond >= 0 ? vals[r][iCond] : '' };
+    vals[r].forEach(function(v, c) {
+      // Patente titular ("PATENTE") y la de reemplazo ("Reemplazo").
+      if (c === iPat || c === iRee) {
+        const p = excesosPatenteNorm_(v);
+        if (p) set[p] = info;
+      }
+    });
+  }
+  return set;
+}
+
+function getExcesosMLP(params) {
+  const usuario = verificarToken_((params && params.token) || null);
+  if (!usuario) return { error: 'token_invalido' };
+
+  const dias = Math.max(1, Math.min(366, parseInt((params && params.dias) || MLP_DIAS_DEF, 10) || MLP_DIAS_DEF));
+  const desde = new Date(Date.now() - dias * 86400000);
+  const geocercas = leerGeocercasMLP_();
+  const patentesMLP = mlpPatentes_();
+
+  const shR = mlpHoja_(MLP_RECORRIDO_TAB, MLP_RECORRIDO_ENC);
+  const vals = shR.getLastRow() >= 2 ? shR.getDataRange().getValues() : [MLP_RECORRIDO_ENC];
+  const ix = mlpIndices_(vals[0], {
+    fecha: ['Fecha y hora', 'Fecha Hora', 'Fecha', 'Fecha GPS'], hora: ['Hora'],
+    patente: ['Patente', 'Placa', 'Móvil', 'Movil'], conductor: ['Conductor', 'Nombre Conductor'],
+    lat: ['Latitud', 'Lat'], lng: ['Longitud', 'Lon', 'Lng'], vel: ['Velocidad km/h', 'Velocidad', 'Vel']
+  });
+
+  const puntos = [];
+  let fueraFlota = 0;
+  for (let r = 1; r < vals.length; r++) {
+    const row = vals[r];
+    let f = mlpFechaHora_(row[ix.fecha]);
+    if (f && ix.hora >= 0 && row[ix.hora] !== '') {
+      const h = row[ix.hora] instanceof Date ? [row[ix.hora].getHours(), row[ix.hora].getMinutes(), row[ix.hora].getSeconds()]
+        : String(row[ix.hora]).split(':').map(Number);
+      f = new Date(f.getFullYear(), f.getMonth(), f.getDate(), h[0] || 0, h[1] || 0, h[2] || 0);
+    }
+    const lat = mlpNum_(row[ix.lat]), lng = mlpNum_(row[ix.lng]), vel = mlpNum_(row[ix.vel]);
+    if (!f || f < desde || lat == null || lng == null || vel == null) continue;
+    const pat = ix.patente >= 0 ? excesosPatenteNorm_(row[ix.patente]) : '';
+    if (pat && Object.keys(patentesMLP).length && !patentesMLP[pat]) { fueraFlota++; continue; }
+    puntos.push({ f: f, pat: pat, cond: ix.conductor >= 0 ? String(row[ix.conductor] || '').trim() : '',
+      lat: lat, lng: lng, vel: vel });
+  }
+  puntos.sort(function(a, b) { return (a.pat < b.pat ? -1 : a.pat > b.pat ? 1 : a.f - b.f); });
+
+  // Cada punto: la geocerca más restrictiva que lo contiene.
+  let dentro = 0;
+  const porGeocerca = {};
+  geocercas.forEach(function(g) { porGeocerca[g.id] = { puntos: 0, excesos: 0, velMax: 0 }; });
+  puntos.forEach(function(p) {
+    let g = null;
+    for (let i = 0; i < geocercas.length; i++) {
+      const c = geocercas[i], b = c.bbox;
+      if (p.lat < b[0] || p.lat > b[2] || p.lng < b[1] || p.lng > b[3]) continue;
+      const ok = c.tipo === 'Tramo' ? mlpDistTramo_(p.lat, p.lng, c.pts) <= c.ancho / 2 : mlpEnPoligono_(p.lat, p.lng, c.pts);
+      if (ok && (!g || c.lim < g.lim)) g = c;
+    }
+    p.g = g;
+    if (g) {
+      dentro++;
+      porGeocerca[g.id].puntos++;
+      porGeocerca[g.id].velMax = Math.max(porGeocerca[g.id].velMax, p.vel);
+    }
+  });
+
+  // Agrupar puntos consecutivos sobre el límite, misma patente y geocerca, en eventos.
+  const eventos = [];
+  let ev = null;
+  puntos.forEach(function(p) {
+    const excede = p.g && p.vel > p.g.lim + MLP_TOLERANCIA_KMH;
+    const sigue = ev && excede && ev.pat === p.pat && ev.gid === p.g.id && (p.f - ev.fin) / 1000 <= MLP_CORTE_EVENTO_SEG;
+    if (sigue) {
+      ev.fin = p.f; ev.n++;
+      if (p.vel > ev.velMax) { ev.velMax = p.vel; ev.lat = p.lat; ev.lng = p.lng; }
+      if (!ev.cond && p.cond) ev.cond = p.cond;
+      return;
+    }
+    if (ev) eventos.push(ev);
+    ev = excede ? { pat: p.pat, cond: p.cond, gid: p.g.id, ini: p.f, fin: p.f, n: 1, velMax: p.vel, lat: p.lat, lng: p.lng } : null;
+  });
+  if (ev) eventos.push(ev);
+
+  const gPorId = {};
+  geocercas.forEach(function(g) { gPorId[g.id] = g; });
+  const salida = eventos.map(function(e, i) {
+    const g = gPorId[e.gid];
+    porGeocerca[e.gid].excesos++;
+    const info = patentesMLP[e.pat] || {};
+    return {
+      id: 'MLP-' + e.pat + '-' + e.ini.getTime(),
+      inicio: mlpFmt_(e.ini), fin: mlpFmt_(e.fin),
+      duracionSeg: Math.round((e.fin - e.ini) / 1000), puntos: e.n,
+      patente: e.pat, conductor: e.cond || info.conductor || '',
+      geocerca: g.nombre, zona: g.zona, sector: g.sector, lim: g.lim,
+      velMax: e.velMax, exc: Math.round((e.velMax - g.lim) * 10) / 10,
+      coord: [e.lat, e.lng]
+    };
+  }).reverse();
+
+  return {
+    excesos: salida,
+    geocercas: geocercas.map(function(g) {
+      return { id: g.id, nombre: g.nombre, zona: g.zona, sector: g.sector, lim: g.lim, tipo: g.tipo, ancho: g.ancho,
+        pts: g.pts, puntos: porGeocerca[g.id].puntos, excesos: porGeocerca[g.id].excesos, velMax: porGeocerca[g.id].velMax };
+    }),
+    resumen: {
+      dias: dias, puntosLeidos: puntos.length, puntosDentro: dentro, puntosFuera: puntos.length - dentro,
+      fueraFlota: fueraFlota, patentes: Object.keys(patentesMLP), tolerancia: MLP_TOLERANCIA_KMH
+    },
+    lastUpdated: new Date().toISOString()
+  };
+}
+
+// Carga las geocercas desde el KMZ o KML de Skynav guardado en Drive.
+// Uso (una vez, desde el editor): importarGeocercasMLPDesdeKml('ID_DEL_ARCHIVO_EN_DRIVE')
+// El límite se toma del primer número del nombre o la descripción de cada
+// geocerca (p. ej. "Los Vilos 50 km/h"); si no trae número queda vacío para
+// completarlo a mano. Reemplaza el contenido de la pestaña "Geocercas MLP".
+function importarGeocercasMLPDesdeKml(fileId) {
+  const blob = DriveApp.getFileById(fileId).getBlob();
+  let texto;
+  try {
+    const kml = Utilities.unzip(blob.setContentType('application/zip')).filter(function(b) { return /\.kml$/i.test(b.getName()); })[0];
+    texto = kml ? kml.getDataAsString('UTF-8') : null;
+  } catch (e) { texto = null; }
+  if (!texto) texto = blob.getDataAsString('UTF-8');
+
+  const raiz = XmlService.parse(texto).getRootElement();
+  const filas = [];
+  function hijos(el, nombre) { return el.getChildren().filter(function(c) { return c.getName() === nombre; }); }
+  function buscar(el, nombre, acc) {
+    el.getChildren().forEach(function(c) { if (c.getName() === nombre) acc.push(c); buscar(c, nombre, acc); });
+    return acc;
+  }
+  function textoHijo(el, nombre) { const h = hijos(el, nombre)[0]; return h ? h.getText().trim() : ''; }
+  function carpeta(el) {
+    const nombres = [];
+    let p = el.getParentElement();
+    while (p) { if (p.getName() === 'Folder') nombres.unshift(textoHijo(p, 'name')); p = p.getParentElement(); }
+    return nombres.filter(Boolean).join(' / ');
+  }
+  function aCoords(t) {
+    return t.trim().split(/\s+/).map(function(c) { const a = c.split(','); return Number(a[1]).toFixed(6) + ',' + Number(a[0]).toFixed(6); }).join('; ');
+  }
+
+  buscar(raiz, 'Placemark', []).forEach(function(pm) {
+    const nombre = textoHijo(pm, 'name');
+    const desc = textoHijo(pm, 'description');
+    const num = (nombre + ' ' + desc).match(/(\d{2,3})\s*(km|$|\b)/i);
+    const ruta = carpeta(pm);
+    const zona = /interior/i.test(ruta + nombre) ? 'Interior' : (/exterior/i.test(ruta + nombre) ? 'Exterior' : '');
+    buscar(pm, 'Polygon', []).forEach(function(pol) {
+      const outer = buscar(pol, 'outerBoundaryIs', [])[0];
+      const c = outer && buscar(outer, 'coordinates', [])[0];
+      if (c) filas.push([nombre, zona, ruta, num ? Number(num[1]) : '', 'Polígono', '', aCoords(c.getText()), 'Sí']);
+    });
+    buscar(pm, 'LineString', []).forEach(function(ls) {
+      const c = buscar(ls, 'coordinates', [])[0];
+      if (c) filas.push([nombre, zona, ruta, num ? Number(num[1]) : '', 'Tramo', MLP_ANCHO_TRAMO_DEF, aCoords(c.getText()), 'Sí']);
+    });
+  });
+
+  const sh = mlpHoja_(MLP_GEOCERCAS_TAB, MLP_GEOCERCAS_ENC);
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).clearContent();
+  if (filas.length) sh.getRange(2, 1, filas.length, MLP_GEOCERCAS_ENC.length).setValues(filas);
+  Logger.log('Geocercas MLP importadas: ' + filas.length + ' (sin límite: ' +
+    filas.filter(function(f) { return f[3] === ''; }).length + ')');
 }
