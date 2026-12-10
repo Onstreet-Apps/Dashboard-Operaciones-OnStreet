@@ -933,7 +933,6 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
     <button class="tab" onclick="switchTab(event,'tendencias')">Tendencias</button>
     <button class="tab" onclick="switchTab(event,'flotaPanel')">Flota</button>
     <button class="tab" onclick="switchTab(event,'excesos')">Excesos <span class="ex-tab-cnt" id="exTabCnt"></span></button>
-    <button class="tab" onclick="switchTab(event,'mlp')">Excesos MLP</button>
   </div>
 
   <!-- ============= TAB: OPERACIÓN ============= -->
@@ -1628,6 +1627,14 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
 
 
   <div class="tab-content" id="tab-excesos">
+    <div class="ex-secciones" style="margin-bottom:14px">
+      <span class="ex-vista">
+        <button type="button" class="active" id="exSecBtnGeneral" onclick="exSeccion('general')">Excesos</button>
+        <button type="button" id="exSecBtnMLP" onclick="exSeccion('mlp')">Excesos MLP</button>
+      </span>
+    </div>
+
+    <div id="exSecGeneral">
     <div class="kpi-grid ex-kpi-grid">
       <div class="kpi danger"><div class="kpi-label">Por revisar</div><div class="kpi-val" id="exKpiPend">—</div><div class="kpi-sub" id="exKpiPendSub">—</div></div>
       <div class="kpi warn"><div class="kpi-label">Hoy</div><div class="kpi-val" id="exKpiHoy">—</div><div class="kpi-sub" id="exKpiHoySub">excesos registrados</div></div>
@@ -1693,10 +1700,10 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
       <h2>Conductores con más excesos validados <span style="font-size:12px;color:var(--text-3);font-weight:400">· según los filtros de jefe, cliente, zona y período</span></h2>
       <div id="exRanking"></div>
     </div>
-  </div>
+    </div>
 
-  <!-- ============= TAB: EXCESOS MLP ============= -->
-  <div class="tab-content" id="tab-mlp">
+    <!-- ===== Excesos MLP (dentro de Excesos) ===== -->
+    <div id="exSecMLP" style="display:none">
     <div class="kpi-grid">
       <div class="kpi danger"><div class="kpi-label">Excesos MLP</div><div class="kpi-val" id="mlpKpiTotal">—</div><div class="kpi-sub" id="mlpKpiTotalSub">en el período</div></div>
       <div class="kpi warn"><div class="kpi-label">Exceso máximo</div><div class="kpi-val" id="mlpKpiMax">—</div><div class="kpi-sub" id="mlpKpiMaxSub">—</div></div>
@@ -1740,6 +1747,7 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
       <h2>Por geocerca <span style="font-size:12px;color:var(--text-3);font-weight:400" id="mlpGeoSub"></span></h2>
       <div style="overflow-x:auto"><table class="mlp-tabla" id="mlpTablaGeo"></table></div>
     </div>
+    </div>
   </div>
 
   <div class="footer">Dashboard conectado a Google Sheets vía Apps Script · Actualización automática cada 5 min</div>
@@ -1779,10 +1787,6 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
   <button class="bnav-btn" id="bnav-excesos" onclick="switchTab(event,'excesos')">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
     <span>Excesos</span>
-  </button>
-  <button class="bnav-btn" id="bnav-mlp" onclick="switchTab(event,'mlp')">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>
-    <span>MLP</span>
   </button>
 </nav>
 
@@ -1986,8 +1990,10 @@ function switchTab(ev,name){
     if(name==='operacion'&&typeof leafletMap!=='undefined'&&leafletMap){leafletMap.invalidateSize();if(allData&&allData.unificador)renderMap();}
     if(name==='kilometros'&&allData&&!allData.kilometros){loadKilometros();}
     if(name==='flotaPanel'&&allData&&!allData.flotaPanel){loadFlotaPanel();}
-    if(name==='excesos'){if(!exData)loadExcesos();else{if(exMiniMap)exMiniMap.invalidateSize();if(exMapaG)exMapaG.invalidateSize();}}
-    if(name==='mlp'){if(!mlpData)loadExcesosMLP();else if(mlpMapa)mlpMapa.invalidateSize();}
+    if(name==='excesos'){
+      if(exSeccionActual==='mlp'){if(!mlpData)loadExcesosMLP();else if(mlpMapa)mlpMapa.invalidateSize();}
+      else if(!exData)loadExcesos();else{if(exMiniMap)exMiniMap.invalidateSize();if(exMapaG)exMapaG.invalidateSize();}
+    }
   },250);
 }
 
@@ -1999,6 +2005,21 @@ function switchTab(ev,name){
 // Acá solo se muestran: mapa con las geocercas coloreadas por límite (mismos
 // colores del documento de Skynav), lista de eventos y resumen por geocerca.
 let mlpData = null, mlpCargando = false, mlpSelId = null;
+let exSeccionActual = 'general';
+
+// Selector dentro de la pestaña Excesos: "Excesos" (bandeja general) / "Excesos MLP".
+function exSeccion(nombre) {
+  exSeccionActual = nombre === 'mlp' ? 'mlp' : 'general';
+  const mlp = exSeccionActual === 'mlp';
+  document.getElementById('exSecGeneral').style.display = mlp ? 'none' : '';
+  document.getElementById('exSecMLP').style.display = mlp ? '' : 'none';
+  document.getElementById('exSecBtnGeneral').classList.toggle('active', !mlp);
+  document.getElementById('exSecBtnMLP').classList.toggle('active', mlp);
+  setTimeout(function() {
+    if (mlp) { if (!mlpData) loadExcesosMLP(); else if (mlpMapa) mlpMapa.invalidateSize(); }
+    else { if (!exData) loadExcesos(); else { if (exMiniMap) exMiniMap.invalidateSize(); if (exMapaG) exMapaG.invalidateSize(); } }
+  }, 50);
+}
 let mlpMapa = null, mlpCapaGeo = null, mlpCapaPts = null, mlpEncuadrado = false;
 const MLP_COLORES = { 20:'#1E7BFF', 30:'#FF8000', 40:'#9BE21A', 50:'#A0103C', 60:'#14C8C8', 70:'#8A2BE2', 80:'#8B4513', 90:'#FF00FF', 100:'#6B7280', 120:'#FFD400' };
 function mlpColor_(lim) {
