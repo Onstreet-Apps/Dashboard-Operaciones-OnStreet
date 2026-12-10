@@ -5276,6 +5276,57 @@ function excesosNum_(v) {
   return isNaN(n) ? null : n;
 }
 
+// Patentes de reemplazo: en Flota, la columna "Reemplazo" guarda la patente del
+// auto que está cubriendo esa oficina. Las fórmulas de "Excesos de velocidad"
+// solo buscan la patente titular (Flota col. J), así que un auto de reemplazo
+// queda "Sin asignación". Acá se arma patente → oficina para completarlo.
+function excesosPatenteNorm_(p) {
+  return String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function excesosVacio_(s) {
+  const n = normalize_(s);
+  return !n || n === 'sin asignacion';
+}
+
+function excesosMapaReemplazos_(ss) {
+  const mapa = {};
+  const sh = (ss || SpreadsheetApp.openById(SHEETS.unificador)).getSheetByName('Flota');
+  if (!sh || sh.getLastRow() < 2) return mapa;
+  const valores = sh.getDataRange().getDisplayValues();
+  const enc = valores[0].map(function(h) { return normalize_(h); });
+  function c(nombre) { return enc.indexOf(normalize_(nombre)); } // primera coincidencia
+  const iRee = c('Reemplazo');
+  if (iRee < 0) return mapa;
+  const iCli = c('Cliente'), iMov = c('Móvil'), iCond = c('Conductor'),
+        iKam = c('KAM'), iCorreo = c('Correo KAM');
+  for (let r = 1; r < valores.length; r++) {
+    const row = valores[r];
+    const pat = excesosPatenteNorm_(row[iRee]);
+    if (!pat) continue;
+    const cliente = iCli >= 0 ? String(row[iCli]).trim() : '';
+    const movil = iMov >= 0 ? String(row[iMov]).trim() : '';
+    mapa[pat] = {
+      cliente: cliente,
+      movil: (cliente + ' ' + movil).trim(),
+      conductor: iCond >= 0 ? String(row[iCond]).trim() : '',
+      jefe: iKam >= 0 ? String(row[iKam]).trim() : '',
+      correoKam: iCorreo >= 0 ? String(row[iCorreo]).trim() : ''
+    };
+  }
+  return mapa;
+}
+
+// "Control de registro" recalculado igual que la fórmula de la hoja, para un
+// exceso que la hoja marcó "Revisar asignación en Flota" pero que sí tiene
+// oficina por reemplazo.
+function excesosControlReemplazo_(control, decision, motivo) {
+  if (control !== 'Revisar asignación en Flota') return control;
+  if (!decision || decision === 'Pendiente' || decision === 'En revisión') return 'Pendiente de revisión';
+  if (!motivo) return 'Falta motivo / descargo';
+  return 'Revisión documentada';
+}
+
 function getExcesosVelocidad(params) {
   const usuario = verificarToken_((params && params.token) || null);
   if (!usuario) return { error: 'token_invalido' };
@@ -5284,6 +5335,7 @@ function getExcesosVelocidad(params) {
   const col = excesosColumnas_(sh);
   const ultimaFila = sh.getLastRow();
   const excesos = [];
+  let reemplazos = null;
 
   if (ultimaFila > EXCESOS_FILA_ENC) {
     const rango = sh.getRange(EXCESOS_FILA_ENC + 1, 1, ultimaFila - EXCESOS_FILA_ENC, col._ultima);
@@ -5294,7 +5346,19 @@ function getExcesosVelocidad(params) {
       if (!id) return;
       function v(k) { return col[k] ? row[col[k] - 1] : ''; }
       function t(k) { return col[k] ? String(textos[i][col[k] - 1] || '').trim() : ''; }
-      const jefe = t('jefe'), correoKam = t('correoKam');
+      let jefe = t('jefe'), correoKam = t('correoKam');
+      let movil = t('movil'), cliente = t('cliente'), condVig = t('condVig'), control = t('control');
+      // Patente sin asignación: ¿es el auto de reemplazo de alguna oficina?
+      if (excesosVacio_(jefe) && excesosVacio_(movil)) {
+        if (!reemplazos) reemplazos = excesosMapaReemplazos_();
+        const r = reemplazos[excesosPatenteNorm_(t('patente'))];
+        if (r) {
+          jefe = r.jefe; movil = r.movil; cliente = r.cliente;
+          if (excesosVacio_(correoKam)) correoKam = r.correoKam;
+          if (excesosVacio_(condVig)) condVig = r.conductor;
+          control = excesosControlReemplazo_(control, t('decision'), t('motivo'));
+        }
+      }
       const evidencia = t('evidencia');
       excesos.push({
         fila: EXCESOS_FILA_ENC + 1 + i,
@@ -5303,9 +5367,9 @@ function getExcesosVelocidad(params) {
         patente: t('patente'),
         decision: t('decision') || 'Pendiente',
         jefe: jefe, correoKam: correoKam,
-        movil: t('movil'), cliente: t('cliente'), control: t('control'),
-        conductor: t('condInicio') && t('condInicio') !== 'Sin inicio de ruta' ? t('condInicio') : (t('condGps') || t('condVig')),
-        condGps: t('condGps'), condVig: t('condVig'), condInicio: t('condInicio'),
+        movil: movil, cliente: cliente, control: control,
+        conductor: t('condInicio') && t('condInicio') !== 'Sin inicio de ruta' ? t('condInicio') : (t('condGps') || condVig),
+        condGps: t('condGps'), condVig: condVig, condInicio: t('condInicio'),
         titular: t('titular'),
         validadosCond: excesosNum_(v('validadosCond')),
         vel: excesosNum_(v('vel')), lim: excesosNum_(v('lim')), exc: excesosNum_(v('exc')),
@@ -5372,8 +5436,17 @@ function decidirExcesoVelocidad(params) {
       fila = EXCESOS_FILA_ENC + 1 + i;
     }
 
-    const jefe = col.jefe ? sh.getRange(fila, col.jefe).getDisplayValue() : '';
-    const correoKam = col.correoKam ? sh.getRange(fila, col.correoKam).getDisplayValue() : '';
+    let jefe = col.jefe ? sh.getRange(fila, col.jefe).getDisplayValue() : '';
+    let correoKam = col.correoKam ? sh.getRange(fila, col.correoKam).getDisplayValue() : '';
+    const movilHoja = col.movil ? sh.getRange(fila, col.movil).getDisplayValue() : '';
+    let reemplazo = null;
+    if (excesosVacio_(jefe) && excesosVacio_(movilHoja) && col.patente) {
+      reemplazo = excesosMapaReemplazos_()[excesosPatenteNorm_(sh.getRange(fila, col.patente).getDisplayValue())] || null;
+      if (reemplazo) {
+        jefe = reemplazo.jefe;
+        if (excesosVacio_(correoKam)) correoKam = reemplazo.correoKam;
+      }
+    }
     if (!excesosPuedeDecidir_(usuario, jefe, correoKam)) {
       return { error: 'Solo el jefe de este móvil (' + (jefe || 'sin asignar') + ') o gerencia / prevención de riesgos pueden decidir este exceso' };
     }
@@ -5394,7 +5467,10 @@ function decidirExcesoVelocidad(params) {
       motivo: decision === 'Pendiente' ? '' : motivo,
       revisadoPor: quien,
       fechaRevision: Utilities.formatDate(ahora, 'America/Santiago', 'dd/MM/yyyy HH:mm'),
-      control: col.control ? sh.getRange(fila, col.control).getDisplayValue() : ''
+      control: (function() {
+        const c = col.control ? sh.getRange(fila, col.control).getDisplayValue() : '';
+        return reemplazo ? excesosControlReemplazo_(c, decision, decision === 'Pendiente' ? '' : motivo) : c;
+      })()
     };
   } finally {
     lock.releaseLock();
