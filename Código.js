@@ -3292,12 +3292,18 @@ function readSegundaRuta(fechaParam) {
 // casi lógica.
 function readSupervisiones(flotaInfo) {
   flotaInfo = flotaInfo || readFlota();
-  const flota = flotaInfo.flota;
+  // Solo móviles vigentes hoy: los dados de baja no se listan ni cuentan,
+  // aunque la tabla todavía los tenga (se resincroniza cada 15 min).
+  const hoyISO = formatDateISO(new Date());
+  const flota = flotaInfo.flota.filter(function(f) { return movilVigente_(f, hoyISO); });
+  const vigentes = new Set(flota.map(function(f) { return claveFlota_(f.cliente, f.movil); }));
 
   const rows = supabaseSelect_('supervisiones_resumen',
     'select=nombre,cliente,movil,meta,meses,total,meses_sup,pct_movil');
 
-  const moviles = rows.map(function(r) {
+  const moviles = rows.filter(function(r) {
+    return vigentes.has(claveFlota_(r.cliente || '', r.movil || ''));
+  }).map(function(r) {
     return {
       nombre: r.nombre, cliente: r.cliente, movil: r.movil,
       meses: r.meses || {}, total: r.total || 0, mesesSup: r.meses_sup || 0,
@@ -3974,7 +3980,10 @@ function setupSincronizarCalendarioTrigger() {
 // SETUP (una sola vez): correr "setupSincronizarSupervisionesTrigger" desde el editor.
 function sincronizarSupervisionesASupabase() {
   const flotaInfo = readFlota();
-  const flota = flotaInfo.flota;
+  // readFlota() también trae los móviles con "Baja desde" (para consultas
+  // históricas); en Supervisiones solo deben quedar los vigentes hoy.
+  const hoyISO = formatDateISO(new Date());
+  const flota = flotaInfo.flota.filter(function(f) { return movilVigente_(f, hoyISO); });
 
   // ── Índices de match contra Flota (idéntico al que usaba readSupervisiones) ──
   const flotaPorClienteMovilExacto = {};
