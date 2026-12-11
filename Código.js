@@ -3991,9 +3991,11 @@ function sincronizarSupervisionesASupabase() {
   const flotaPorNombre = {};
   const flotaPorNombreNorm = {};
   const flotaFPWords = [];
+  // Los números sueltos se conservan: si no, "Agencia Temuco 2" (ya fuera de
+  // Flota) calzaba con "Agencia Temuco 1" y podía quitarle su fila.
   function fpWords_(s) {
     return new Set(normalize_(s).replace(/\bmovil\b/g,'').replace(/[\/\-]/g,' ')
-      .split(' ').filter(function(w){return w.length>1;}));
+      .split(' ').filter(function(w){return w.length>1 || /\d/.test(w);}));
   }
   flota.forEach(function(f) {
     flotaPorClienteMovilExacto[(f.cliente + '|' + f.movil).toLowerCase()] = f;
@@ -5291,10 +5293,17 @@ function excesosNum_(v) {
   return isNaN(n) ? null : n;
 }
 
-// Patentes de reemplazo: en Flota, la columna "Reemplazo" guarda la patente del
-// auto que está cubriendo esa oficina. Las fórmulas de "Excesos de velocidad"
-// solo buscan la patente titular (Flota col. J), así que un auto de reemplazo
-// queda "Sin asignación". Acá se arma patente → oficina para completarlo.
+// Patentes de reemplazo. Las fórmulas de "Excesos de velocidad" solo buscan la
+// patente titular (Flota col. J), así que un auto de reemplazo queda "Sin
+// asignación". Acá se arma patente → oficina para completarlo, desde:
+//   1. "Inicio de Ruta": cada inicio trae la patente con que salió el móvil;
+//      si no es la titular de esa oficina, es un reemplazo ese día. Se guarda
+//      por patente+día (el exceso se asigna a la oficina que lo usó ese día)
+//      y por patente sola (el uso más reciente, para días sin inicio).
+//   2. La columna "Reemplazo" de Flota, si existe (asignación manual; pisa a
+//      la patente sola, no a la del día).
+const REEMPLAZOS_DIAS_INICIOS = 120;
+
 function excesosPatenteNorm_(p) {
   return String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
@@ -5304,32 +5313,102 @@ function excesosVacio_(s) {
   return !n || n === 'sin asignacion';
 }
 
+// Oficina a la que corresponde una patente de reemplazo en una fecha
+// (yyyy-MM-dd; vacía = la más reciente).
+function excesosBuscarReemplazo_(mapa, patente, fechaISO) {
+  const p = excesosPatenteNorm_(patente);
+  if (!p) return null;
+  return (fechaISO && mapa[p + '|' + String(fechaISO).slice(0, 10)]) || mapa[p] || null;
+}
+
 function excesosMapaReemplazos_(ss) {
   const mapa = {};
-  const sh = (ss || SpreadsheetApp.openById(SHEETS.unificador)).getSheetByName('Flota');
+  ss = ss || SpreadsheetApp.openById(SHEETS.unificador);
+  const sh = ss.getSheetByName('Flota');
   if (!sh || sh.getLastRow() < 2) return mapa;
   const valores = sh.getDataRange().getDisplayValues();
   const enc = valores[0].map(function(h) { return normalize_(h); });
   function c(nombre) { return enc.indexOf(normalize_(nombre)); } // primera coincidencia
-  const iRee = c('Reemplazo');
-  if (iRee < 0) return mapa;
   const iCli = c('Cliente'), iMov = c('Móvil'), iCond = c('Conductor'),
-        iKam = c('KAM'), iCorreo = c('Correo KAM');
+        iKam = c('KAM'), iCorreo = c('Correo KAM'), iRee = c('Reemplazo');
+  const iPat = c('Patente') >= 0 ? c('Patente') : 9; // columna J si no hay encabezado
+
+  const titulares = {};
+  const oficinas = {};
   for (let r = 1; r < valores.length; r++) {
     const row = valores[r];
-    const pat = excesosPatenteNorm_(row[iRee]);
-    if (!pat) continue;
     const cliente = iCli >= 0 ? String(row[iCli]).trim() : '';
     const movil = iMov >= 0 ? String(row[iMov]).trim() : '';
-    mapa[pat] = {
+    if (!cliente || !movil) continue;
+    const info = {
       cliente: cliente,
       movil: (cliente + ' ' + movil).trim(),
       conductor: iCond >= 0 ? String(row[iCond]).trim() : '',
       jefe: iKam >= 0 ? String(row[iKam]).trim() : '',
       correoKam: iCorreo >= 0 ? String(row[iCorreo]).trim() : ''
     };
+    const titular = excesosPatenteNorm_(row[iPat]);
+    if (titular) titulares[titular] = true;
+    oficinas[claveFlota_(cliente, movil)] = info;
+  }
+
+  reemplazosDesdeInicios_(ss, titulares, oficinas).forEach(function(u) {
+    const info = Object.assign({}, u.oficina, { conductor: u.conductor || u.oficina.conductor });
+    mapa[u.patente + '|' + u.fechaISO] = info;
+    mapa[u.patente] = info; // vienen en orden cronológico: queda el uso más reciente
+  });
+
+  if (iRee >= 0) {
+    for (let r = 1; r < valores.length; r++) {
+      const pat = excesosPatenteNorm_(valores[r][iRee]);
+      const info = oficinas[claveFlota_(String(valores[r][iCli] || '').trim(), String(valores[r][iMov] || '').trim())];
+      if (pat && info) mapa[pat] = info;
+    }
   }
   return mapa;
+}
+
+// Usos de patentes que no son titulares, según "Inicio de Ruta" (últimos
+// REEMPLAZOS_DIAS_INICIOS días), en orden cronológico:
+// [{ patente, fechaISO, conductor, oficina }].
+function reemplazosDesdeInicios_(ss, titulares, oficinas) {
+  const sh = ss.getSheetByName('Inicio de Ruta');
+  if (!sh || sh.getLastRow() < 2) return [];
+  const vals = sh.getDataRange().getDisplayValues();
+  const enc = vals[0].map(function(h) { return normalize_(h); });
+  const iFecha = enc.indexOf('fecha'), iCli = enc.indexOf('cliente'), iMov = enc.indexOf('movil'),
+        iPat = enc.indexOf('patente'), iCond = enc.indexOf('nombre conductor');
+  if (iFecha < 0 || iCli < 0 || iMov < 0 || iPat < 0) return [];
+  const desde = formatDateISO(new Date(Date.now() - REEMPLAZOS_DIAS_INICIOS * 86400000));
+  const claves = Object.keys(oficinas);
+  // El cliente del inicio puede venir abreviado ("Los Pelambres" por "Minera
+  // Los Pelambres"): si no calza exacto, mismo móvil y un cliente contiene al otro.
+  function oficinaDe_(cliente, movil) {
+    const exacta = oficinas[claveFlota_(cliente, movil)];
+    if (exacta) return exacta;
+    const c = normalize_(cliente), m = normalize_(movil);
+    if (!c || !m) return null;
+    const k = claves.filter(function(k) {
+      const p = k.split('|');
+      return p[1] === m && (p[0].indexOf(c) >= 0 || c.indexOf(p[0]) >= 0);
+    });
+    return k.length === 1 ? oficinas[k[0]] : null;
+  }
+  const usos = [];
+  for (let r = 1; r < vals.length; r++) {
+    const row = vals[r];
+    const patente = excesosPatenteNorm_(String(row[iPat]).replace(/\botro\b/ig, ''));
+    if (!patente || titulares[patente]) continue;
+    const oficina = oficinaDe_(String(row[iCli]).trim(), String(row[iMov]).trim());
+    const fecha = parseFlexibleDate(row[iFecha]);
+    if (!oficina || !fecha || isNaN(fecha.getTime())) continue;
+    const fechaISO = formatDateISO(fecha);
+    if (fechaISO < desde) continue;
+    const conductor = iCond >= 0 ? String(row[iCond]).trim() : '';
+    usos.push({ patente: patente, fechaISO: fechaISO, conductor: normalize_(conductor) === 'otro' ? '' : conductor, oficina: oficina });
+  }
+  usos.sort(function(a, b) { return a.fechaISO < b.fechaISO ? -1 : a.fechaISO > b.fechaISO ? 1 : 0; });
+  return usos;
 }
 
 // "Control de registro" recalculado igual que la fórmula de la hoja, para un
@@ -5366,7 +5445,7 @@ function getExcesosVelocidad(params) {
       // Patente sin asignación: ¿es el auto de reemplazo de alguna oficina?
       if (excesosVacio_(jefe) && excesosVacio_(movil)) {
         if (!reemplazos) reemplazos = excesosMapaReemplazos_();
-        const r = reemplazos[excesosPatenteNorm_(t('patente'))];
+        const r = excesosBuscarReemplazo_(reemplazos, t('patente'), excesosFecha_(v('fecha')));
         if (r) {
           jefe = r.jefe; movil = r.movil; cliente = r.cliente;
           if (excesosVacio_(correoKam)) correoKam = r.correoKam;
@@ -5456,7 +5535,9 @@ function decidirExcesoVelocidad(params) {
     const movilHoja = col.movil ? sh.getRange(fila, col.movil).getDisplayValue() : '';
     let reemplazo = null;
     if (excesosVacio_(jefe) && excesosVacio_(movilHoja) && col.patente) {
-      reemplazo = excesosMapaReemplazos_()[excesosPatenteNorm_(sh.getRange(fila, col.patente).getDisplayValue())] || null;
+      reemplazo = excesosBuscarReemplazo_(excesosMapaReemplazos_(),
+        sh.getRange(fila, col.patente).getDisplayValue(),
+        col.fecha ? excesosFecha_(sh.getRange(fila, col.fecha).getValue()) : '');
       if (reemplazo) {
         jefe = reemplazo.jefe;
         if (excesosVacio_(correoKam)) correoKam = reemplazo.correoKam;
@@ -5764,6 +5845,13 @@ function mlpPatentes_() {
       }
     });
   }
+  // Autos de reemplazo con que MLP inició ruta (ver excesosMapaReemplazos_).
+  const reemplazos = excesosMapaReemplazos_();
+  Object.keys(reemplazos).forEach(function(k) {
+    const r = reemplazos[k];
+    if (k.indexOf('|') >= 0 || set[k] || normalize_(r.cliente).indexOf('pelambres') < 0) return;
+    set[k] = { cliente: r.cliente, movil: r.movil.replace(r.cliente, '').trim(), conductor: r.conductor };
+  });
   return set;
 }
 
