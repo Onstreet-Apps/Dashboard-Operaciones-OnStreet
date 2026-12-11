@@ -4480,6 +4480,9 @@ function clearWriteCaches_() {
 function readKilometros(flotaInfo) {
   flotaInfo = flotaInfo || readFlota();
   const flota = flotaInfo.flota;
+  // Se cruza contra toda la flota (así los km de un móvil dado de baja no
+  // caen en "sin asignar"), pero solo se listan los vigentes hoy.
+  const flotaVigente = flota.filter(function(f) { return movilVigente_(f, formatDateISO(new Date())); });
 
   const flotaPorNombre = {}, flotaPorNombreNorm = {};
   flota.forEach(function(f) {
@@ -4518,7 +4521,7 @@ function readKilometros(flotaInfo) {
 
   const ssGPS = SpreadsheetApp.openById(SHEETS.informesGPS);
   const kmSheetData = findKmSheet_(ssGPS);
-  if (!kmSheetData) return buildEmptyKm_(flota);
+  if (!kmSheetData) return buildEmptyKm_(flotaVigente);
 
   const rawHeaders = kmSheetData.values[0];
   let idxAgr = -1, idxCom = -1, idxKm = -1;
@@ -4528,7 +4531,7 @@ function readKilometros(flotaInfo) {
     if (n === 'comienzo') idxCom = i;
     if (n.indexOf('kilometr') >= 0) idxKm = i;
   });
-  if (idxAgr < 0 || idxCom < 0 || idxKm < 0) return buildEmptyKm_(flota);
+  if (idxAgr < 0 || idxCom < 0 || idxKm < 0) return buildEmptyKm_(flotaVigente);
 
   const now = new Date();
   const todayStart = new Date(now); todayStart.setHours(0, 0, 0, 0);
@@ -4605,7 +4608,7 @@ function readKilometros(flotaInfo) {
   }
 
   let totHoy = 0, totSem = 0, totMes = 0, movsConKmHoy = 0;
-  const moviles = flota.map(function(f) {
+  const moviles = flotaVigente.map(function(f) {
     const key = (f.cliente + '|' + f.movil).toLowerCase();
     const d = byKey[key];
     const kmHoy = d ? Math.round(d.kmHoy * 10) / 10 : 0;
