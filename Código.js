@@ -5843,7 +5843,12 @@ function getExcesosMLP(params) {
       velMax: e.velMax, exc: Math.round((e.velMax - g.lim) * 10) / 10,
       coord: [e.lat, e.lng]
     };
-  }).reverse();
+  });
+  // Alertas en tiempo real de Orvis (notificaciones por geocerca MLP).
+  const alertasOrvis = leerAlertasOrvisMLP_(desde, geocercas, patentesMLP);
+  alertasOrvis.forEach(function(a) { if (a.gid && porGeocerca[a.gid]) porGeocerca[a.gid].excesos++; });
+  salida.push.apply(salida, alertasOrvis);
+  salida.sort(function(a, b) { return a.inicio < b.inicio ? 1 : a.inicio > b.inicio ? -1 : 0; });
 
   return {
     excesos: salida,
@@ -5855,6 +5860,7 @@ function getExcesosMLP(params) {
       dias: dias, puntosLeidos: puntos.length, puntosDentro: dentro, puntosFuera: puntos.length - dentro,
       fueraFlota: fueraFlota, patentes: Object.keys(patentesMLP), tolerancia: MLP_TOLERANCIA_KMH,
       geocercasReconstruidas: geocercas.filter(function(g) { return g.reconstruida; }).length,
+      alertasOrvis: alertasOrvis.length,
       ultimaRecepcion: (function() {
         try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(GPS_ULTIMA_PROP) || "null"); }
         catch (err) { return null; }
@@ -5957,7 +5963,9 @@ function doPost(e) {
   let body = {};
   try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { body = {}; }
   let out;
-  if (body.source === 'gps_avl') out = recibirPosicionesGPS_(body);
+  const prm = (e && e.parameter) || {};
+  if (prm.tipo === 'mlp') out = recibirAlertaOrvisMLP_(prm);
+  else if (body.source === 'gps_avl') out = recibirPosicionesGPS_(body);
   else out = { ok: false, error: 'source_desconocido' };
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -6050,4 +6058,104 @@ function recibirPosicionesGPS_(body) {
   PropertiesService.getScriptProperties().setProperty(GPS_ULTIMA_PROP,
     JSON.stringify({ en: mlpFmt_(new Date()), r: res }));
   return res;
+}
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ALERTAS MLP DESDE ORVIS (GPS Chile) — notificaciones por geocerca, en tiempo real
+// ═══════════════════════════════════════════════════════════════════════════
+// En Orvis cada límite tiene su notificación (solo TXYY-53): velocidad fuera de 0–límite
+// AND dentro de las geocercas MLP de ese límite. Acción "Send a request" (POST) a
+//   <URL del web app>?k=<clave>
+// con el texto:
+//   tipo=mlp&lim=30&unidad=%UNIT%&fecha=%POS_TIME%&vel=%SPEED%&geocerca=%ZONE_MIN%&lat=%LATD%&lon=%LOND%
+const ORVIS_MLP_TAB = 'Alertas MLP Orvis';
+const ORVIS_MLP_ENC = ['Recibida', 'Fecha y hora', 'Patente', 'Unidad', 'Velocidad km/h', 'Límite km/h', 'Geocerca', 'Latitud', 'Longitud'];
+const ORVIS_MLP_CLAVE_PROP = 'ORVIS_MLP_KEY';
+
+// Ejecutar UNA vez en el editor: crea la clave y muestra la URL para pegar en Orvis (Actions → Server).
+function generarClaveAlertasOrvisMLP() {
+  const props = PropertiesService.getScriptProperties();
+  let k = props.getProperty(ORVIS_MLP_CLAVE_PROP);
+  if (!k) {
+    k = 'mlp-' + Utilities.getUuid().replace(/-/g, '').slice(0, 20);
+    props.setProperty(ORVIS_MLP_CLAVE_PROP, k);
+  }
+  Logger.log('Server para Orvis: ' + ScriptApp.getService().getUrl() + '?k=' + k);
+}
+
+function orvisNum_(v) {
+  const m = String(v == null ? '' : v).replace(',', '.').match(/-?\d+(?:\.\d+)?/);
+  return m ? Number(m[0]) : null;
+}
+
+function orvisPatente_(unidad, patentesMLP) {
+  const u = excesosPatenteNorm_(unidad);
+  const conocidas = Object.keys(patentesMLP || {});
+  for (let i = 0; i < conocidas.length; i++) if (conocidas[i] && u.indexOf(conocidas[i]) >= 0) return conocidas[i];
+  const m = String(unidad || '').toUpperCase().match(/([A-Z]{2,4})[\s-]?(\d{2,4})\s*$/);
+  return m ? m[1] + m[2] : u;
+}
+
+function recibirAlertaOrvisMLP_(p) {
+  const clave = PropertiesService.getScriptProperties().getProperty(ORVIS_MLP_CLAVE_PROP);
+  if (!clave || p.k !== clave) return { ok: false, error: 'no_autorizado' };
+  const fecha = mlpFechaHora_(p.fecha) || new Date();
+  const geocerca = String(p.geocerca || '').trim();
+  const lim = orvisNum_(p.lim) != null ? orvisNum_(p.lim) : orvisNum_((geocerca.match(/(\d+)\s*km\/h/i) || [])[1]);
+  const vel = orvisNum_(p.vel);
+  const lat = orvisNum_(p.lat), lng = orvisNum_(p.lon);
+  const pat = orvisPatente_(p.unidad, gpsPatentesMLPCache_());
+  const fila = [new Date(), fecha, pat, String(p.unidad || '').trim(), vel == null ? '' : vel, lim == null ? '' : lim,
+    geocerca, lat == null ? '' : lat, lng == null ? '' : lng];
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const sh = mlpHoja_(ORVIS_MLP_TAB, ORVIS_MLP_ENC);
+    const last = sh.getLastRow();
+    if (last >= 2) {
+      const n = Math.min(500, last - 1);
+      const k = pat + '|' + fecha.getTime() + '|' + geocerca;
+      const dup = sh.getRange(last - n + 1, 2, n, 6).getValues().some(function(r) {
+        return r[0] instanceof Date && r[1] + '|' + r[0].getTime() + '|' + r[5] === k;
+      });
+      if (dup) return { ok: true, duplicado: true };
+    }
+    sh.getRange(last + 1, 1, 1, fila.length).setValues([fila]);
+    sh.getRange(last + 1, 1, 1, 2).setNumberFormat('dd/MM/yyyy HH:mm:ss');
+  } finally {
+    lock.releaseLock();
+  }
+  return { ok: true, guardada: true };
+}
+
+// Alertas de Orvis en el mismo formato que los eventos medidos de getExcesosMLP.
+function leerAlertasOrvisMLP_(desde, geocercas, patentesMLP) {
+  const ss = SpreadsheetApp.openById(SHEETS.unificador);
+  const sh = ss.getSheetByName(ORVIS_MLP_TAB);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const porNombre = {};
+  geocercas.forEach(function(g) { porNombre[normalize_(g.nombre)] = g; });
+  const out = [];
+  sh.getRange(2, 1, sh.getLastRow() - 1, ORVIS_MLP_ENC.length).getValues().forEach(function(r) {
+    const f = r[1] instanceof Date ? r[1] : mlpFechaHora_(r[1]);
+    if (!f || f < desde) return;
+    const vel = orvisNum_(r[4]), lim = orvisNum_(r[5]);
+    if (vel == null || lim == null) return;
+    const g = porNombre[normalize_(r[6])] || null;
+    const pat = excesosPatenteNorm_(r[2]);
+    const info = (patentesMLP || {})[pat] || {};
+    const lat = orvisNum_(r[7]), lng = orvisNum_(r[8]);
+    out.push({
+      id: 'ORV-' + pat + '-' + f.getTime(), fuente: 'Orvis', gid: g ? g.id : null,
+      inicio: mlpFmt_(f), fin: mlpFmt_(f), duracionSeg: 0, puntos: 1,
+      patente: pat, conductor: info.conductor || '',
+      geocerca: g ? g.nombre : (String(r[6] || '').trim() || 'Geocerca Orvis'),
+      zona: g ? g.zona : 'Sin zona', sector: g ? g.sector : '', lim: lim,
+      velMax: vel, exc: Math.round((vel - lim) * 10) / 10,
+      coord: lat != null && lng != null ? [lat, lng] : (g ? g.pts[0] : null)
+    });
+  });
+  return out;
 }

@@ -2079,7 +2079,7 @@ function mlpRender() {
   const aviso = document.getElementById('mlpAviso');
   const msgs = [];
   if (!mlpData.geocercas.length) msgs.push('<b>Faltan las geocercas.</b> La pestaña «Geocercas MLP» del Unificador está vacía. Se cargan desde el KMZ/KML de Skynav (función <code>importarGeocercasMLPDesdeKml</code>) o a mano: nombre, zona, límite km/h, tipo y coordenadas.');
-  if (!r.puntosLeidos) msgs.push('<b>Falta el recorrido GPS.</b> La pestaña «Recorrido MLP» no tiene puntos en el período. Se llena sola cuando GPS Chile envía las posiciones al receptor; también se puede pegar ahí un export (fecha y hora, patente, conductor, latitud, longitud, velocidad).');
+  if (!r.puntosLeidos && !r.alertasOrvis) msgs.push('<b>Falta el recorrido GPS.</b> La pestaña «Recorrido MLP» no tiene puntos en el período. Se llena sola cuando GPS Chile envía las posiciones al receptor; también se puede pegar ahí un export (fecha y hora, patente, conductor, latitud, longitud, velocidad).');
   if (r.ultimaRecepcion && r.ultimaRecepcion.en) {
     const u = r.ultimaRecepcion, d = new Date(u.en), min = Math.round((Date.now() - d) / 60000);
     msgs.push('<span style="color:var(--text-3)">' + (min > 15 ? '⚠️ ' : '📡 ') + 'Última posición recibida de GPS Chile: <b>' +
@@ -2107,11 +2107,12 @@ function mlpRender() {
   document.getElementById('mlpLista').innerHTML = lista.length ? lista.map(function(x) {
     return '<div class="mlp-item' + (x.id === mlpSelId ? ' sel' : '') + '" onclick="mlpSeleccionar(\'' + exEsc(x.id) + '\')">' +
       '<div><div class="t"><span class="mlp-lim" style="background:' + mlpColor_(x.lim) + '">' + x.lim + '</span> ' + exEsc(x.geocerca) + '</div>' +
-      '<div class="s">' + exEsc(mlpFecha_(x.inicio)) + ' · ' + exEsc(x.conductor || x.patente) + ' · ' + exEsc(mlpDur_(x.duracionSeg)) +
+      '<div class="s">' + exEsc(mlpFecha_(x.inicio)) + ' · ' + exEsc(x.conductor || x.patente) + ' · ' +
+      (x.fuente === 'Orvis' ? '<b>alerta Orvis</b>' : exEsc(mlpDur_(x.duracionSeg))) +
       (mlpZona_(x.zona) ? ' · Zona ' + mlpZona_(x.zona).toLowerCase() : '') + '</div></div>' +
       '<div class="v"><b>+' + x.exc + ' km/h</b><span>' + x.velMax + ' en ' + x.lim + '</span></div></div>';
   }).join('') : '<div class="empty-msg" style="padding:24px;text-align:center;color:var(--text-3)">' +
-    (r.puntosLeidos && mlpData.geocercas.length ? 'Sin excesos dentro de las geocercas MLP con estos filtros.' : 'Sin datos para medir todavía.') + '</div>';
+    ((r.puntosLeidos || r.alertasOrvis) && mlpData.geocercas.length ? 'Sin excesos dentro de las geocercas MLP con estos filtros.' : 'Sin datos para medir todavía.') + '</div>';
 
   // Tabla por geocerca
   const zona = document.getElementById('mlpFiltZona').value;
