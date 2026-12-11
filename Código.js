@@ -5854,7 +5854,11 @@ function getExcesosMLP(params) {
     resumen: {
       dias: dias, puntosLeidos: puntos.length, puntosDentro: dentro, puntosFuera: puntos.length - dentro,
       fueraFlota: fueraFlota, patentes: Object.keys(patentesMLP), tolerancia: MLP_TOLERANCIA_KMH,
-      geocercasReconstruidas: geocercas.filter(function(g) { return g.reconstruida; }).length
+      geocercasReconstruidas: geocercas.filter(function(g) { return g.reconstruida; }).length,
+      ultimaRecepcion: (function() {
+        try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(GPS_ULTIMA_PROP) || "null"); }
+        catch (err) { return null; }
+      })()
     },
     lastUpdated: new Date().toISOString()
   };
@@ -5935,4 +5939,115 @@ function cargarGeocercasMLPReconstruidas() {
   sh.setFrozenRows(1);
   SpreadsheetApp.flush();
   Logger.log('Geocercas MLP cargadas: ' + (datos.length - 1));
+}
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+// RECEPTOR GPS EN TIEMPO REAL (GPS Chile → Vercel → Apps Script → "Recorrido MLP")
+// ═══════════════════════════════════════════════════════════════════════════
+// GPS Chile envía posiciones a la función de Vercel /api/gpschile/gps/avl con el
+// formato de su API (imei, plate, date UTC-0, lat, lon, speed…). Vercel valida el
+// token y reenvía el lote aquí por POST con un secreto compartido.
+// Solo se guardan patentes de Minera Los Pelambres según Flota (titular o reemplazo).
+const GPS_SECRETO_PROP = 'GPS_INGEST_SECRET';
+const GPS_ULTIMA_PROP = 'GPS_ULTIMA_RECEPCION';
+const GPS_DEDUP_FILAS = 5000;
+
+function doPost(e) {
+  let body = {};
+  try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { body = {}; }
+  let out;
+  if (body.source === 'gps_avl') out = recibirPosicionesGPS_(body);
+  else out = { ok: false, error: 'source_desconocido' };
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// Ejecutar UNA vez en el editor: crea el secreto y lo muestra en el registro para
+// copiarlo a la variable GAS_INGEST_SECRET de Vercel. Si ya existe, muestra el actual.
+function generarSecretoReceptorGPS() {
+  const props = PropertiesService.getScriptProperties();
+  let s = props.getProperty(GPS_SECRETO_PROP);
+  if (!s) {
+    s = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+    props.setProperty(GPS_SECRETO_PROP, s);
+  }
+  Logger.log('GAS_INGEST_SECRET = ' + s);
+  Logger.log('GAS_INGEST_URL = ' + ScriptApp.getService().getUrl());
+}
+
+// "2019-01-01 15:21:00" en UTC-0 (también acepta ISO con zona).
+function gpsFechaUTC_(v) {
+  const s = String(v || '').trim();
+  const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?$/);
+  if (m) return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)));
+  const d = new Date(s);
+  return isNaN(d) ? null : d;
+}
+
+function gpsPatentesMLPCache_() {
+  const cache = CacheService.getScriptCache();
+  const c = cache.get('gps_patentes_mlp');
+  if (c) return JSON.parse(c);
+  const set = mlpPatentes_();
+  const m = {};
+  Object.keys(set).forEach(function(p) { m[p] = set[p].conductor || ''; });
+  cache.put('gps_patentes_mlp', JSON.stringify(m), 600);
+  return m;
+}
+
+function recibirPosicionesGPS_(body) {
+  const secreto = PropertiesService.getScriptProperties().getProperty(GPS_SECRETO_PROP);
+  if (!secreto || body.secret !== secreto) return { ok: false, error: 'no_autorizado' };
+  const data = Array.isArray(body.data) ? body.data : [];
+  const patentes = gpsPatentesMLPCache_();
+  const hayFlota = Object.keys(patentes).length > 0;
+
+  const filas = [];
+  let invalidos = 0, ignorados = 0;
+  data.forEach(function(p) {
+    const pat = excesosPatenteNorm_(p && p.plate);
+    const f = gpsFechaUTC_(p && p.date);
+    const lat = mlpNum_(p && p.lat), lng = mlpNum_(p && p.lon);
+    if (!pat || !f || lat == null || lng == null) { invalidos++; return; }
+    if (hayFlota && !(pat in patentes)) { ignorados++; return; }
+    const vel = mlpNum_(p.speed);
+    filas.push([f, String(p.plate).trim().toUpperCase(), patentes[pat] || '', lat, lng, vel == null ? '' : vel]);
+  });
+
+  let guardados = 0, duplicados = 0;
+  if (filas.length) {
+    const lock = LockService.getScriptLock();
+    lock.waitLock(25000);
+    try {
+      const sh = mlpHoja_(MLP_RECORRIDO_TAB, MLP_RECORRIDO_ENC);
+      const last = sh.getLastRow();
+      const vistos = {};
+      if (last >= 2) {
+        const n = Math.min(GPS_DEDUP_FILAS, last - 1);
+        sh.getRange(last - n + 1, 1, n, 2).getValues().forEach(function(r) {
+          if (r[0] instanceof Date) vistos[excesosPatenteNorm_(r[1]) + '|' + r[0].getTime()] = true;
+        });
+      }
+      const nuevas = [];
+      filas.forEach(function(r) {
+        const k = excesosPatenteNorm_(r[1]) + '|' + r[0].getTime();
+        if (vistos[k]) { duplicados++; return; }
+        vistos[k] = true;
+        nuevas.push(r);
+      });
+      if (nuevas.length) {
+        sh.getRange(last + 1, 1, nuevas.length, nuevas[0].length).setValues(nuevas);
+        sh.getRange(last + 1, 1, nuevas.length, 1).setNumberFormat('dd/MM/yyyy HH:mm:ss');
+        guardados = nuevas.length;
+      }
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
+  const res = { ok: true, recibidos: data.length, guardados: guardados, duplicados: duplicados,
+    ignorados: ignorados, invalidos: invalidos };
+  PropertiesService.getScriptProperties().setProperty(GPS_ULTIMA_PROP,
+    JSON.stringify({ en: mlpFmt_(new Date()), r: res }));
+  return res;
 }

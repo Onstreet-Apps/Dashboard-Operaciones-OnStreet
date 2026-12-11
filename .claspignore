@@ -13,3 +13,4 @@ jsconfig.json
 .env.*
 .env.local
 .env.example
+api/**

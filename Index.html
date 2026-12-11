@@ -2079,7 +2079,13 @@ function mlpRender() {
   const aviso = document.getElementById('mlpAviso');
   const msgs = [];
   if (!mlpData.geocercas.length) msgs.push('<b>Faltan las geocercas.</b> La pestaña «Geocercas MLP» del Unificador está vacía. Se cargan desde el KMZ/KML de Skynav (función <code>importarGeocercasMLPDesdeKml</code>) o a mano: nombre, zona, límite km/h, tipo y coordenadas.');
-  if (!r.puntosLeidos) msgs.push('<b>Falta el recorrido GPS.</b> La pestaña «Recorrido MLP» no tiene puntos en el período: pega ahí el export de GPS Chile (fecha y hora, patente, conductor, latitud, longitud, velocidad).');
+  if (!r.puntosLeidos) msgs.push('<b>Falta el recorrido GPS.</b> La pestaña «Recorrido MLP» no tiene puntos en el período. Se llena sola cuando GPS Chile envía las posiciones al receptor; también se puede pegar ahí un export (fecha y hora, patente, conductor, latitud, longitud, velocidad).');
+  if (r.ultimaRecepcion && r.ultimaRecepcion.en) {
+    const u = r.ultimaRecepcion, d = new Date(u.en), min = Math.round((Date.now() - d) / 60000);
+    msgs.push('<span style="color:var(--text-3)">' + (min > 15 ? '⚠️ ' : '📡 ') + 'Última posición recibida de GPS Chile: <b>' +
+      d.toLocaleString('es-CL') + '</b> (hace ' + (min < 60 ? min + ' min' : Math.round(min / 60) + ' h') + ')' +
+      (u.r && u.r.ignorados ? ' · ' + u.r.ignorados + ' posiciones de otras patentes ignoradas' : '') + '</span>');
+  }
   if (r.geocercasReconstruidas) msgs.push('<span style="color:var(--text-3)">ⓘ <b>Medición aproximada.</b> ' +
     (r.geocercasReconstruidas === mlpData.geocercas.length ? 'Las ' + r.geocercasReconstruidas + ' geocercas' : r.geocercasReconstruidas + ' de las ' + mlpData.geocercas.length + ' geocercas') +
     ' fueron reconstruidas por On Street desde el PDF de Skynav V1.5 (error de calce de 2 a 27 m) y no incluyen los tramos de 100 km/h. No reemplazan el archivo oficial de GPS Chile / Skynav.</span>');
