@@ -5706,7 +5706,8 @@ function leerGeocercasMLP_() {
   if (vals.length < 2) return [];
   const ix = mlpIndices_(vals[0], {
     nombre: ['Nombre'], zona: ['Zona'], sector: ['Sector'], lim: ['Límite km/h', 'Limite km/h', 'Límite', 'Velocidad'],
-    tipo: ['Tipo'], ancho: ['Ancho tramo (m)', 'Ancho'], coords: ['Coordenadas'], activa: ['Activa']
+    tipo: ['Tipo'], ancho: ['Ancho tramo (m)', 'Ancho'], coords: ['Coordenadas'], activa: ['Activa'],
+    fuente: ['Fuente']
   });
   const out = [];
   for (let r = 1; r < vals.length; r++) {
@@ -5722,6 +5723,7 @@ function leerGeocercasMLP_() {
       zona: String(row[ix.zona] || '').trim() || 'Sin zona',
       sector: String(row[ix.sector] || '').trim(),
       lim: lim, tipo: tramo ? 'Tramo' : 'Polígono', ancho: ancho, pts: pts,
+      reconstruida: ix.fuente >= 0 && /reconstru/i.test(String(row[ix.fuente] || '')),
       bbox: mlpBbox_(pts, tramo ? ancho / 111000 : 0)
     });
   }
@@ -5851,7 +5853,8 @@ function getExcesosMLP(params) {
     }),
     resumen: {
       dias: dias, puntosLeidos: puntos.length, puntosDentro: dentro, puntosFuera: puntos.length - dentro,
-      fueraFlota: fueraFlota, patentes: Object.keys(patentesMLP), tolerancia: MLP_TOLERANCIA_KMH
+      fueraFlota: fueraFlota, patentes: Object.keys(patentesMLP), tolerancia: MLP_TOLERANCIA_KMH,
+      geocercasReconstruidas: geocercas.filter(function(g) { return g.reconstruida; }).length
     },
     lastUpdated: new Date().toISOString()
   };
@@ -5892,9 +5895,16 @@ function importarGeocercasMLPDesdeKml(fileId) {
   buscar(raiz, 'Placemark', []).forEach(function(pm) {
     const nombre = textoHijo(pm, 'name');
     const desc = textoHijo(pm, 'description');
-    const num = (nombre + ' ' + desc).match(/(\d{2,3})\s*(km|$|\b)/i);
-    const ruta = carpeta(pm);
-    const zona = /interior/i.test(ruta + nombre) ? 'Interior' : (/exterior/i.test(ruta + nombre) ? 'Exterior' : '');
+    const ext = {};
+    buscar(pm, 'SimpleData', []).concat(buscar(pm, 'Data', [])).forEach(function(d) {
+      const a = d.getAttribute('name');
+      const v = d.getName() === 'Data' ? textoHijo(d, 'value') : d.getText();
+      if (a) ext[a.getValue()] = String(v || '').trim();
+    });
+    const num = ext.velocidad_kmh ? [null, ext.velocidad_kmh] : (nombre + ' ' + desc).match(/(\d{2,3})\s*(km|$|\b)/i);
+    const ruta = ext.sector || carpeta(pm);
+    const zonaTxt = (ext.zona || '') + ' ' + carpeta(pm) + ' ' + nombre;
+    const zona = /interior/i.test(zonaTxt) ? 'Interior' : (/exterior/i.test(zonaTxt) ? 'Exterior' : '');
     buscar(pm, 'Polygon', []).forEach(function(pol) {
       const outer = buscar(pol, 'outerBoundaryIs', [])[0];
       const c = outer && buscar(outer, 'coordinates', [])[0];
@@ -5911,4 +5921,18 @@ function importarGeocercasMLPDesdeKml(fileId) {
   if (filas.length) sh.getRange(2, 1, filas.length, MLP_GEOCERCAS_ENC.length).setValues(filas);
   Logger.log('Geocercas MLP importadas: ' + filas.length + ' (sin límite: ' +
     filas.filter(function(f) { return f[3] === ''; }).length + ')');
+}
+
+// Carga en "Geocercas MLP" las 124 geocercas reconstruidas desde el PDF de
+// Skynav (archivo GeocercasMLPDatos.js). Ejecutar UNA vez desde el editor.
+// Reemplaza el contenido de la pestaña.
+function cargarGeocercasMLPReconstruidas() {
+  const datos = GEOCERCAS_MLP_RECONSTRUIDAS;
+  const sh = mlpHoja_(MLP_GEOCERCAS_TAB, MLP_GEOCERCAS_ENC);
+  if (sh.getLastRow() > 0) sh.getRange(1, 1, sh.getLastRow(), Math.max(sh.getLastColumn(), datos[0].length)).clearContent();
+  sh.getRange(1, 1, datos.length, datos[0].length).setValues(datos);
+  sh.getRange(1, 1, 1, datos[0].length).setFontWeight('bold');
+  sh.setFrozenRows(1);
+  SpreadsheetApp.flush();
+  Logger.log('Geocercas MLP cargadas: ' + (datos.length - 1));
 }
