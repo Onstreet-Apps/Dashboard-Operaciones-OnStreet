@@ -6064,7 +6064,9 @@ function doPost(e) {
   try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { body = {}; }
   let out;
   const prm = (e && e.parameter) || {};
+  const textoMLP = orvisTextoLegibleMLP_((e && e.postData && e.postData.contents) || '');
   if (prm.tipo === 'mlp') out = recibirAlertaOrvisMLP_(prm);
+  else if (textoMLP) out = recibirAlertaOrvisMLP_(Object.assign(textoMLP, { k: prm.k }));
   else if (body.source === 'gps_avl') out = recibirPosicionesGPS_(body);
   else out = { ok: false, error: 'source_desconocido' };
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
@@ -6182,6 +6184,37 @@ function generarClaveAlertasOrvisMLP() {
     props.setProperty(ORVIS_MLP_CLAVE_PROP, k);
   }
   Logger.log('Server para Orvis: ' + ScriptApp.getService().getUrl() + '?k=' + k);
+}
+
+// Texto legible de la notificación (el mismo que va en el correo de Orvis):
+//   EXCESO MLP | Límite: 30 km/h | Unidad: %UNIT% | Velocidad: %SPEED% |
+//   Zona: %ZONE_MIN% | Hora: %POS_TIME% | Coordenadas: %LATD%,%LOND%
+// Orvis lo manda como cuerpo del POST, con los valores reemplazados codificados
+// (%20, %2E…). Devuelve los mismos campos que el formato tipo=mlp&…, o null si
+// el texto no es una alerta MLP.
+function orvisTextoLegibleMLP_(raw) {
+  let s = String(raw || '');
+  try { s = decodeURIComponent(s.replace(/\+/g, ' ')); } catch (err) {
+    s = s.replace(/%([0-9A-F]{2})/gi, function(m, h) { return String.fromCharCode(parseInt(h, 16)); });
+  }
+  s = s.trim();
+  if (!/^EXCESO\s+MLP\b/i.test(s)) return null;
+  const campos = {};
+  s.split('|').forEach(function(parte) {
+    const i = parte.indexOf(':');
+    if (i > 0) campos[normalize_(parte.slice(0, i))] = parte.slice(i + 1).trim();
+  });
+  const coords = String(campos['coordenadas'] || '').split(',');
+  return {
+    tipo: 'mlp',
+    lim: campos['limite'] || '',
+    unidad: campos['unidad'] || '',
+    vel: campos['velocidad'] || '',
+    geocerca: campos['zona'] || '',
+    fecha: campos['hora'] || '',
+    lat: (coords[0] || '').trim(),
+    lon: (coords[1] || '').trim()
+  };
 }
 
 function orvisNum_(v) {
