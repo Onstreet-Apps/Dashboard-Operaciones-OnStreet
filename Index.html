@@ -2079,7 +2079,7 @@ function mlpRender() {
   const aviso = document.getElementById('mlpAviso');
   const msgs = [];
   if (!mlpData.geocercas.length) msgs.push('<b>Faltan las geocercas.</b> La pestaña «Geocercas MLP» del Unificador está vacía. Se cargan desde el KMZ/KML de Skynav (función <code>importarGeocercasMLPDesdeKml</code>) o a mano: nombre, zona, límite km/h, tipo y coordenadas.');
-  if (!r.puntosLeidos && !r.alertasOrvis) msgs.push('<b>Falta el recorrido GPS.</b> La pestaña «Recorrido MLP» no tiene puntos en el período. Se llena sola cuando GPS Chile envía las posiciones al receptor; también se puede pegar ahí un export (fecha y hora, patente, conductor, latitud, longitud, velocidad).');
+  if (!r.puntosLeidos && !r.alertasOrvis) msgs.push('<span style="color:var(--text-3)">ⓘ <b>Sin alertas MLP en el período.</b> Los excesos MLP llegan desde las notificaciones de Orvis por geocerca (MLP 20 a 120 km/h) a la hoja «Excesos de velocidad» del Unificador.</span>');
   if (r.ultimaRecepcion && r.ultimaRecepcion.en) {
     const u = r.ultimaRecepcion, d = new Date(u.en), min = Math.round((Date.now() - d) / 60000);
     msgs.push('<span style="color:var(--text-3)">' + (min > 15 ? '⚠️ ' : '📡 ') + 'Última posición recibida de GPS Chile: <b>' +
@@ -2097,7 +2097,7 @@ function mlpRender() {
   const int = lista.filter(x => mlpZona_(x.zona) === 'Interior').length;
   const max = lista.reduce((a, x) => (!a || x.exc > a.exc) ? x : a, null);
   document.getElementById('mlpKpiTotal').textContent = lista.length;
-  document.getElementById('mlpKpiTotalSub').textContent = 'últimos ' + r.dias + ' días · ' + r.puntosDentro.toLocaleString('es-CL') + ' puntos dentro de geocercas';
+  document.getElementById('mlpKpiTotalSub').textContent = 'últimos ' + r.dias + ' días · ' + (r.puntosLeidos ? r.puntosDentro.toLocaleString('es-CL') + ' puntos dentro de geocercas' : r.alertasOrvis + (r.alertasOrvis === 1 ? ' alerta Orvis' : ' alertas Orvis'));
   document.getElementById('mlpKpiMax').textContent = max ? '+' + max.exc + ' km/h' : '—';
   document.getElementById('mlpKpiMaxSub').textContent = max ? max.velMax + ' en ' + max.lim + ' · ' + max.geocerca : 'sin excesos';
   document.getElementById('mlpKpiExt').textContent = ext;
