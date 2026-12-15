@@ -5828,11 +5828,12 @@ function getExcesosNuevos(params) {
   const lista = mlp.concat(generales);
   return {
     excesos: lista.map(function(x) {
-      const o = Object.assign({}, x, { puedeDecidir: excesosPuedeDecidir_(usuario, x.jefe, x.correoKam) });
+      // puedeDecidir = "es mío" (filtro "Solo mis móviles" del pop-up).
+      const o = Object.assign({}, x, { puedeDecidir: excesosEsMio_(usuario, x.jefe, x.correoKam) });
       delete o.correoKam;
       return o;
     }),
-    esGerente: excesosEsRevisorGeneral_(normalize_(usuario.rol)),
+    esGerente: (function() { const sh = excesosHoja_(); return excesosEsRevisorGeneral_(usuario, sh, excesosColumnas_(sh)); })(),
     serverTime: new Date().toISOString()
   };
 }
