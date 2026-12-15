@@ -5657,15 +5657,19 @@ function excesosRecientes_() {
 }
 
 // ── Cola de alertas MLP en tiempo real ──
-// Minera Los Pelambres no admite tolerancia: cualquier velocidad sobre el
-// límite de la geocerca es exceso. Las alertas MLP no esperan a la hoja
-// "Excesos de velocidad": se agregan a esta cola (CacheService, sin leer la
-// planilla) en el mismo momento en que llegan al doPost:
+// En Minera Los Pelambres se circula 10 km/h bajo el límite de la geocerca
+// (zona 50 → máximo 40) y no se admite ningún exceso: ver mlpMaxOperacion_.
+// Las alertas MLP no esperan a la hoja "Excesos de velocidad": se agregan a
+// esta cola (CacheService, sin leer la planilla) en el mismo momento en que
+// llegan al doPost:
 //   · alerta de Orvis por geocerca (recibirAlertaOrvisMLP_), y
-//   · posición GPS AVL sobre el límite de la geocerca que la contiene
-//     (recibirPosicionesGPS_ → exalMlpEvaluarPuntos_), con la misma regla que
-//     getExcesosMLP: geocerca más restrictiva, vel > límite + MLP_TOLERANCIA_KMH,
-//     y puntos seguidos (≤ MLP_CORTE_EVENTO_SEG) = un solo evento con el mismo ID.
+//   · posición GPS AVL (recibirPosicionesGPS_ → exalMlpEvaluarPuntos_), medida
+//     contra la geocerca más restrictiva que la contiene:
+//       - PRE-ALERTA: desde MLP_PREALERTA_KMH bajo el máximo (zona 50 → 37 a 40),
+//         para avisar antes de que se pase;
+//       - EXCESO: sobre el máximo (zona 50 → más de 40). Puntos seguidos
+//         (≤ MLP_CORTE_EVENTO_SEG) = un solo evento, con el mismo ID que usa
+//         getExcesosMLP.
 const EXAL_MLP_COLA_KEY = 'exal_mlp_cola_v1';
 const EXAL_MLP_ESTADO_KEY = 'exal_mlp_estado_v1';
 const EXAL_MLP_COLA_MAX = 40;
@@ -5705,19 +5709,23 @@ function exalMlpInfoPatentes_() {
 function exalMlpItem_(o, info) {
   const i = (info || {})[o.pat] || {};
   const vel = o.vel, lim = o.lim;
+  const maxOp = mlpMaxOperacion_(lim);
   return {
     id: o.id, fecha: mlpFmt_(o.fecha), patente: o.pat,
     movil: i.movil ? 'MLP ' + i.movil : '', cliente: 'Minera Los Pelambres',
     jefe: '', conductor: o.conductor || i.conductor || '',
-    vel: vel, lim: lim, exc: vel != null && lim != null ? Math.round((vel - lim) * 10) / 10 : null,
+    vel: vel, lim: lim, maxOp: maxOp,
+    exc: vel != null && maxOp != null ? Math.round((vel - maxOp) * 10) / 10 : null,
     velMax: o.velMax != null ? o.velMax : vel, duracion: o.duracion || '',
     ubic: o.lugar || '', tipo: 'MLP', decision: 'Pendiente',
-    mlp: true, fuente: o.fuente
+    mlp: true, nivel: o.nivel || 'exceso', fuente: o.fuente
   };
 }
 
 // filas = las que recibirPosicionesGPS_ acaba de guardar:
 // [fecha (Date), patente, conductor, lat, lng, velocidad].
+// Estado por patente (CacheService, entre lotes): el "acercamiento" en curso
+// dentro de una geocerca, con su pre-alerta y su exceso abiertos.
 function exalMlpEvaluarPuntos_(filas) {
   const pts = filas.filter(function(r) { return r[0] instanceof Date && typeof r[5] === 'number'; })
     .map(function(r) { return { f: r[0], pat: excesosPatenteNorm_(r[1]), cond: r[2], lat: r[3], lng: r[4], vel: r[5] }; })
@@ -5726,9 +5734,19 @@ function exalMlpEvaluarPuntos_(filas) {
   const geocercas = getCached('mlp_geocercas', leerGeocercasMLP_, 600) || [];
   if (!geocercas.length) return;
 
-  const estado = exalMlpLeer_(EXAL_MLP_ESTADO_KEY, {}); // patente → evento abierto
+  const estado = exalMlpLeer_(EXAL_MLP_ESTADO_KEY, {});
   const porId = {};
   let info = null;
+  function emitir(id, nivel, ev, p, g) {
+    if (!info) info = exalMlpInfoPatentes_();
+    const seg = Math.round((ev.fin - ev.ini) / 1000);
+    porId[id] = exalMlpItem_({
+      id: id, nivel: nivel, fecha: new Date(ev.ini), pat: p.pat, conductor: p.cond,
+      vel: ev.velMax, lim: g.lim, velMax: ev.velMax,
+      duracion: seg ? seg + ' s' : '', fuente: 'GPS',
+      lugar: g.nombre + (g.sector ? ' · ' + g.sector : '')
+    }, info);
+  }
   pts.forEach(function(p) {
     let g = null;
     for (let i = 0; i < geocercas.length; i++) {
@@ -5737,25 +5755,30 @@ function exalMlpEvaluarPuntos_(filas) {
       const ok = c.tipo === 'Tramo' ? mlpDistTramo_(p.lat, p.lng, c.pts) <= c.ancho / 2 : mlpEnPoligono_(p.lat, p.lng, c.pts);
       if (ok && (!g || c.lim < g.lim)) g = c;
     }
-    if (!g || !(p.vel > g.lim + MLP_TOLERANCIA_KMH)) return;
+    const maxOp = g ? mlpMaxOperacion_(g.lim) : null;
+    if (!g || p.vel < maxOp - MLP_PREALERTA_KMH) { delete estado[p.pat]; return; } // lejos del máximo
     const t = p.f.getTime();
-    let ev = estado[p.pat];
-    if (ev && ev.gid === g.id && t >= ev.ini && (t - ev.fin) / 1000 <= MLP_CORTE_EVENTO_SEG) {
-      ev.fin = Math.max(ev.fin, t);
-      if (p.vel > ev.velMax) ev.velMax = p.vel;
-    } else {
-      ev = { gid: g.id, ini: t, fin: t, velMax: p.vel, vel: p.vel };
+    let st = estado[p.pat];
+    if (!st || st.gid !== g.id || t < st.fin - 1000 || (t - st.fin) / 1000 > MLP_CORTE_EVENTO_SEG) {
+      st = { gid: g.id, fin: t, pre: null, exc: null, excAbierto: false };
     }
-    estado[p.pat] = ev;
-    if (!info) info = exalMlpInfoPatentes_();
-    const seg = Math.round((ev.fin - ev.ini) / 1000);
-    // Mismo ID que usa getExcesosMLP para el evento medido.
-    porId['MLP-' + p.pat + '-' + ev.ini] = exalMlpItem_({
-      id: 'MLP-' + p.pat + '-' + ev.ini, fecha: new Date(ev.ini), pat: p.pat, conductor: p.cond,
-      vel: ev.velMax, lim: g.lim, velMax: ev.velMax,
-      duracion: seg ? seg + ' s' : '', fuente: 'GPS',
-      lugar: g.nombre + (g.sector ? ' · ' + g.sector : '')
-    }, info);
+    st.fin = Math.max(st.fin, t);
+    if (p.vel > maxOp + MLP_TOLERANCIA_KMH) {
+      if (!st.exc || !st.excAbierto) st.exc = { ini: t, fin: t, velMax: p.vel };
+      st.exc.fin = Math.max(st.exc.fin, t);
+      st.exc.velMax = Math.max(st.exc.velMax, p.vel);
+      st.excAbierto = true;
+      emitir('MLP-' + p.pat + '-' + st.exc.ini, 'exceso', st.exc, p, g);
+    } else {
+      st.excAbierto = false;
+      if (!st.exc) { // si ya se pasó en este acercamiento, ya sonó la alarma de exceso
+        if (!st.pre) st.pre = { ini: t, fin: t, velMax: p.vel };
+        st.pre.fin = Math.max(st.pre.fin, t);
+        st.pre.velMax = Math.max(st.pre.velMax, p.vel);
+        emitir('MLPPRE-' + p.pat + '-' + st.pre.ini, 'prealerta', st.pre, p, g);
+      }
+    }
+    estado[p.pat] = st;
   });
   CacheService.getScriptCache().put(EXAL_MLP_ESTADO_KEY, JSON.stringify(estado), EXAL_MLP_TTL_SEG);
   exalMlpEmpujar_(Object.keys(porId).map(function(k) { return porId[k]; }));
@@ -5769,7 +5792,16 @@ function getExcesosNuevos(params) {
   const usuario = verificarToken_((params && params.token) || null);
   if (!usuario) return { error: 'token_invalido' };
   const generales = (getCached('excesos_recientes', excesosRecientes_, EXCESOS_ALERTA_CACHE_SEG) || [])
-    .map(function(x) { return Object.assign({}, x, { mlp: exalEsMlp_(x) }); });
+    .map(function(x) {
+      const o = Object.assign({}, x, { mlp: exalEsMlp_(x) });
+      const m = String(x.ubic || '').match(/^MLP\s*(\d+)/i);
+      if (m) { // fila de alerta MLP en la hoja: medir contra el máximo de operación
+        o.lim = Number(m[1]);
+        o.maxOp = mlpMaxOperacion_(o.lim);
+        if (o.vel != null) o.exc = Math.round((o.vel - o.maxOp) * 10) / 10;
+      }
+      return o;
+    });
   let mlp = [];
   try { mlp = exalMlpCola_(); } catch (e) { mlp = []; }
   const lista = mlp.concat(generales);
@@ -5911,7 +5943,14 @@ const MLP_GEOCERCAS_TAB = 'Geocercas MLP';
 const MLP_RECORRIDO_TAB = 'Recorrido MLP';
 const MLP_GEOCERCAS_ENC = ['Nombre', 'Zona', 'Sector', 'Límite km/h', 'Tipo', 'Ancho tramo (m)', 'Coordenadas', 'Activa'];
 const MLP_RECORRIDO_ENC = ['Fecha y hora', 'Patente', 'Conductor', 'Latitud', 'Longitud', 'Velocidad km/h'];
-const MLP_TOLERANCIA_KMH = 0;        // km/h sobre el límite antes de contar exceso
+const MLP_TOLERANCIA_KMH = 0;        // km/h sobre el máximo de operación antes de contar exceso
+const MLP_MARGEN_OPERACION_KMH = 10; // en MLP se circula 10 km/h bajo el límite: zona 50 → máximo 40
+const MLP_PREALERTA_KMH = 3;         // pre-alerta del dashboard desde 3 km/h bajo el máximo (zona 50 → 37)
+
+// Velocidad máxima de operación en una geocerca MLP: límite − MLP_MARGEN_OPERACION_KMH.
+function mlpMaxOperacion_(lim) {
+  return lim == null ? null : lim - MLP_MARGEN_OPERACION_KMH;
+}
 const MLP_CORTE_EVENTO_SEG = 120;    // si pasan más de 2 min entre puntos, es otro evento
 const MLP_ANCHO_TRAMO_DEF = 30;      // metros (15 a cada lado de la línea)
 const MLP_DIAS_DEF = 31;
@@ -6126,7 +6165,7 @@ function getExcesosMLP(params) {
   const eventos = [];
   let ev = null;
   puntos.forEach(function(p) {
-    const excede = p.g && p.vel > p.g.lim + MLP_TOLERANCIA_KMH;
+    const excede = p.g && p.vel > mlpMaxOperacion_(p.g.lim) + MLP_TOLERANCIA_KMH;
     const sigue = ev && excede && ev.pat === p.pat && ev.gid === p.g.id && (p.f - ev.fin) / 1000 <= MLP_CORTE_EVENTO_SEG;
     if (sigue) {
       ev.fin = p.f; ev.n++;
@@ -6150,8 +6189,8 @@ function getExcesosMLP(params) {
       inicio: mlpFmt_(e.ini), fin: mlpFmt_(e.fin),
       duracionSeg: Math.round((e.fin - e.ini) / 1000), puntos: e.n,
       patente: e.pat, conductor: e.cond || info.conductor || '',
-      geocerca: g.nombre, zona: g.zona, sector: g.sector, lim: g.lim,
-      velMax: e.velMax, exc: Math.round((e.velMax - g.lim) * 10) / 10,
+      geocerca: g.nombre, zona: g.zona, sector: g.sector, lim: g.lim, maxOp: mlpMaxOperacion_(g.lim),
+      velMax: e.velMax, exc: Math.round((e.velMax - mlpMaxOperacion_(g.lim)) * 10) / 10,
       coord: [e.lat, e.lng]
     };
   });
@@ -6171,6 +6210,7 @@ function getExcesosMLP(params) {
     resumen: {
       dias: dias, puntosLeidos: puntos.length, puntosDentro: dentro, puntosFuera: puntos.length - dentro,
       fueraFlota: fueraFlota, patentes: Object.keys(patentesMLP), tolerancia: MLP_TOLERANCIA_KMH,
+      margenOperacion: MLP_MARGEN_OPERACION_KMH,
       geocercasReconstruidas: geocercas.filter(function(g) { return g.reconstruida; }).length,
       alertasOrvis: alertasOrvis.length,
       ultimaRecepcion: (function() {
@@ -6527,8 +6567,8 @@ function leerExcesosMLPUnificador_(desde, geocercas, patentesMLP) {
       inicio: mlpFmt_(f), fin: mlpFmt_(f), duracionSeg: 0, puntos: 1,
       patente: pat, conductor: String(v(row, 'condVig') || '').trim() || info.conductor || '',
       geocerca: g ? g.nombre : (m[2].trim() || 'MLP ' + m[1]),
-      zona: g ? g.zona : 'Sin zona', sector: g ? g.sector : '', lim: lim,
-      velMax: vel, exc: Math.round((vel - lim) * 10) / 10,
+      zona: g ? g.zona : 'Sin zona', sector: g ? g.sector : '', lim: lim, maxOp: mlpMaxOperacion_(lim),
+      velMax: vel, exc: Math.round((vel - mlpMaxOperacion_(lim)) * 10) / 10,
       decision: String(v(row, 'decision') || '').trim(),
       coord: coord || (g ? g.pts[0] : null)
     });
@@ -6557,8 +6597,8 @@ function leerAlertasOrvisMLP_(desde, geocercas, patentesMLP) {
       inicio: mlpFmt_(f), fin: mlpFmt_(f), duracionSeg: 0, puntos: 1,
       patente: pat, conductor: info.conductor || '',
       geocerca: g ? g.nombre : (String(r[6] || '').trim() || 'Geocerca Orvis'),
-      zona: g ? g.zona : 'Sin zona', sector: g ? g.sector : '', lim: lim,
-      velMax: vel, exc: Math.round((vel - lim) * 10) / 10,
+      zona: g ? g.zona : 'Sin zona', sector: g ? g.sector : '', lim: lim, maxOp: mlpMaxOperacion_(lim),
+      velMax: vel, exc: Math.round((vel - mlpMaxOperacion_(lim)) * 10) / 10,
       coord: lat != null && lng != null ? [lat, lng] : (g ? g.pts[0] : null)
     });
   });

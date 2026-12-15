@@ -775,6 +775,12 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
 .exal-grid{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin-top:8px;font-size:13px}
 .exal-grid span:nth-child(odd){color:var(--text-2)}
 .exal-item.mlp{background:rgba(212,83,126,.10)}
+.exal-item.pre{background:rgba(217,119,6,.10)}
+.exal-pre{display:inline-block;font-size:10px;font-weight:800;padding:1px 6px;border-radius:6px;background:#B45309;color:#fff;margin-left:6px;vertical-align:2px}
+.exal-modal.pre{border-color:#B45309}
+.exal-modal.pre .exal-head{background:#B45309;animation:none}
+.exal-modal.pre .exal-vel{color:#B45309}
+.exal-modal.pre .exal-btns .ver{background:#B45309}
 .exal-mlp{display:inline-block;font-size:10px;font-weight:800;padding:1px 6px;border-radius:6px;background:#D4537E;color:#fff;margin-left:6px;vertical-align:2px}
 .exal-mio{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:6px;background:#FCEBEB;color:var(--danger-fg);margin-left:6px;vertical-align:2px}
 .exal-btns{display:flex;gap:10px;padding:14px 18px;border-top:1px solid var(--border);position:sticky;bottom:0;background:var(--surface)}
@@ -2133,7 +2139,7 @@ function mlpRender() {
   document.getElementById('mlpKpiTotal').textContent = lista.length;
   document.getElementById('mlpKpiTotalSub').textContent = 'últimos ' + r.dias + ' días · ' + (r.puntosLeidos ? r.puntosDentro.toLocaleString('es-CL') + ' puntos dentro de geocercas' : r.alertasOrvis + (r.alertasOrvis === 1 ? ' alerta Orvis' : ' alertas Orvis'));
   document.getElementById('mlpKpiMax').textContent = max ? '+' + max.exc + ' km/h' : '—';
-  document.getElementById('mlpKpiMaxSub').textContent = max ? max.velMax + ' en ' + max.lim + ' · ' + max.geocerca : 'sin excesos';
+  document.getElementById('mlpKpiMaxSub').textContent = max ? max.velMax + (max.maxOp != null ? ' con máximo ' + max.maxOp : ' en ' + max.lim) + ' · ' + max.geocerca : 'sin excesos';
   document.getElementById('mlpKpiExt').textContent = ext;
   document.getElementById('mlpKpiInt').textContent = int;
 
@@ -2144,7 +2150,7 @@ function mlpRender() {
       '<div class="s">' + exEsc(mlpFecha_(x.inicio)) + ' · ' + exEsc(x.conductor || x.patente) + ' · ' +
       (x.fuente === 'Orvis' ? '<b>alerta Orvis</b>' : exEsc(mlpDur_(x.duracionSeg))) +
       (mlpZona_(x.zona) ? ' · Zona ' + mlpZona_(x.zona).toLowerCase() : '') + '</div></div>' +
-      '<div class="v"><b>+' + x.exc + ' km/h</b><span>' + x.velMax + ' en ' + x.lim + '</span></div></div>';
+      '<div class="v"><b>+' + x.exc + ' km/h</b><span>' + x.velMax + (x.maxOp != null ? ' · máx. ' + x.maxOp + ' (zona ' + x.lim + ')' : ' en ' + x.lim) + '</span></div></div>';
   }).join('') : '<div class="empty-msg" style="padding:24px;text-align:center;color:var(--text-3)">' +
     ((r.puntosLeidos || r.alertasOrvis) && mlpData.geocercas.length ? 'Sin excesos dentro de las geocercas MLP con estos filtros.' : 'Sin datos para medir todavía.') + '</div>';
 
@@ -6068,7 +6074,8 @@ document.addEventListener('keydown', function(e) {
 const EXAL_SEG_VISIBLE = 20, EXAL_SEG_OCULTO = 60;
 const EXAL_HORAS_AL_ABRIR = 24;       // al abrir el dashboard, avisar solo los de las últimas 24 h
 const EXAL_REPETIR_SEG = 10, EXAL_REPETIR_MAX = 6; // el sonido se repite hasta que alguien lo vea
-const EXAL_REPETIR_MAX_MLP = 18;  // MLP (tolerancia 0): sigue sonando hasta 3 min
+const EXAL_REPETIR_MAX_MLP = 18;  // exceso MLP: sigue sonando hasta 3 min
+const EXAL_REPETIR_MAX_PRE = 3;   // pre-alerta MLP: 3 veces (30 s)
 const EXAL_MISMO_EVENTO_SEG = 180; // misma patente en ≤ 3 min = mismo exceso (llega por Orvis, GPS y la hoja)
 const EXAL_MAX_EN_MODAL = 6;
 const EXAL_LS_VISTOS = 'os_exal_vistos', EXAL_LS_CONF = 'os_exal_conf', EXAL_LS_PAT = 'os_exal_patentes';
@@ -6102,14 +6109,15 @@ function exalDesbloquearAudio_() {
   exalPintarBoton_();
   return Promise.resolve();
 }
-function exalTocar_(pitidos) {
+function exalTocar_(pitidos, tonos) {
   if (!exalAudioListo_()) return;
+  tonos = tonos || [990, 660];
   const t0 = exalCtx.currentTime + 0.03;
   for (let k = 0; k < pitidos; k++) {
     const a = t0 + k * 0.22;
     const o = exalCtx.createOscillator(), g = exalCtx.createGain();
     o.type = 'square';
-    o.frequency.value = k % 2 ? 660 : 990;
+    o.frequency.value = tonos[k % tonos.length];
     o.connect(g); g.connect(exalCtx.destination);
     g.gain.setValueAtTime(0.0001, a);
     g.gain.exponentialRampToValueAtTime(0.22, a + 0.02);
@@ -6118,7 +6126,13 @@ function exalTocar_(pitidos) {
     o.start(a); o.stop(a + 0.21);
   }
 }
-function exalSonar_() { if (exalConf_().sonido) exalTocar_(6); }
+// Exceso: alarma aguda de 6 pitidos. Pre-alerta MLP (solo pre-alertas en pantalla): 3 pitidos más graves.
+function exalSonar_() {
+  if (!exalConf_().sonido) return;
+  if (exalCola.length && exalCola.every(exalEsPre_)) exalTocar_(3, [520, 520, 700]);
+  else exalTocar_(6);
+}
+function exalEsPre_(x) { return x.nivel === 'prealerta'; }
 
 // Cualquier clic o tecla habilita el audio (si las alertas tienen sonido).
 function exalGesto_(ev) {
@@ -6168,7 +6182,7 @@ function exalPintarPanel_() {
     : Notification.permission === 'denied' ? 'bloqueados (se habilitan en el candado de la barra de direcciones)'
     : '<a href="#" onclick="exalPedirNotif_();return false">activar</a>';
   p.innerHTML = '<div style="font-weight:700;margin-bottom:2px">Alertas de excesos de velocidad</div>' +
-    '<div style="font-size:11px;color:var(--text-2)">El dashboard revisa cada ' + EXAL_SEG_VISIBLE + ' s si llegó un exceso nuevo. Los de MLP (tolerancia 0) se avisan siempre.</div>' +
+    '<div style="font-size:11px;color:var(--text-2)">El dashboard revisa cada ' + EXAL_SEG_VISIBLE + ' s si llegó un exceso nuevo. En MLP el máximo es el límite − 10 km/h y hay pre-alerta desde 3 km/h antes; MLP se avisa siempre.</div>' +
     '<label><input type="checkbox"' + (c.activo ? ' checked' : '') + ' onchange="exalCambiarConf_(\'activo\',this.checked)"> Mostrar pop-up</label>' +
     '<label><input type="checkbox"' + (c.sonido ? ' checked' : '') + ' onchange="exalCambiarConf_(\'sonido\',this.checked)"> Con sonido</label>' +
     (exalEsGerente ? '' : '<label><input type="checkbox"' + (c.soloMios ? ' checked' : '') + ' onchange="exalCambiarConf_(\'soloMios\',this.checked)"> Solo mis móviles</label>') +
@@ -6263,8 +6277,10 @@ function exalProcesar_(d) {
   try { porPat = JSON.parse(localStorage.getItem(EXAL_LS_PAT) || '{}') || {}; } catch (e) {}
   const patNorm = function(p) { return String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
   const repetido = function(x) {
-    const p = patNorm(x.patente), t = x.fecha ? new Date(x.fecha).getTime() : NaN;
-    if (!p || isNaN(t)) return false;
+    const t = x.fecha ? new Date(x.fecha).getTime() : NaN;
+    // Pre-alerta y exceso se cuentan aparte: si después de la pre-alerta se pasa, vuelve a sonar.
+    const p = patNorm(x.patente) + (exalEsPre_(x) ? '|pre' : '');
+    if (!patNorm(x.patente) || isNaN(t)) return false;
     const prev = porPat[p];
     porPat[p] = Math.max(prev || 0, t);
     return prev != null && Math.abs(t - prev) <= EXAL_MISMO_EVENTO_SEG * 1000;
@@ -6292,15 +6308,21 @@ function exalProcesar_(d) {
 function exalItemHtml_(x) {
   function f(et, val) { return val ? '<span>' + exEsc(et) + '</span><span>' + exEsc(val) + '</span>' : ''; }
   const vel = x.vel != null ? x.vel : (x.velMax != null ? x.velMax : '—');
-  const lim = x.lim != null ? x.lim + ' km/h' + (x.exc != null ? '  (+' + x.exc + ' km/h)' : '') : '';
+  let lim = x.lim != null ? x.lim + ' km/h' + (x.exc != null ? '  (+' + x.exc + ' km/h)' : '') : '';
+  if (x.maxOp != null) { // MLP: se circula 10 km/h bajo el límite de la geocerca
+    const dif = x.exc != null ? x.exc : (vel !== '—' ? vel - x.maxOp : null);
+    lim = 'máx. ' + x.maxOp + ' km/h (geocerca ' + x.lim + ')' +
+      (dif == null ? '' : dif > 0 ? '  +' + dif + ' km/h' : dif === 0 ? '  · justo en el máximo' : '  · a ' + (-dif) + ' km/h del máximo');
+  }
   const sub = [x.movil && x.patente ? x.patente : '', x.cliente].filter(Boolean).join(' · ');
-  return '<div class="exal-item' + (x.mlp ? ' mlp' : '') + '"><div class="exal-tit"><div><b>' + exEsc(x.movil || x.patente || 'Móvil sin identificar') + '</b>' +
-    (x.mlp ? '<span class="exal-mlp">MLP · TOLERANCIA 0</span>' : '') +
+  const pre = exalEsPre_(x);
+  return '<div class="exal-item' + (pre ? ' pre' : x.mlp ? ' mlp' : '') + '"><div class="exal-tit"><div><b>' + exEsc(x.movil || x.patente || 'Móvil sin identificar') + '</b>' +
+    (pre ? '<span class="exal-pre">PRE-ALERTA MLP</span>' : x.mlp ? '<span class="exal-mlp">EXCESO MLP</span>' : '') +
     (x.puedeDecidir && !exalEsGerente ? '<span class="exal-mio">TU MÓVIL</span>' : '') +
     (sub ? '<div style="font-size:12px;color:var(--text-2)">' + exEsc(sub) + '</div>' : '') + '</div>' +
     '<div class="exal-vel">' + exEsc(vel) + ' <small>km/h</small></div></div>' +
     '<div class="exal-grid">' +
-      f('Límite', lim || '—') +
+      f(x.maxOp != null ? 'Máximo' : 'Límite', lim || '—') +
       f('Conductor', x.conductor || '—') +
       f(x.mlp ? 'Geocerca' : 'Lugar', x.ubic || '—') +
       f('Hora', x.fecha ? exFechaCorta_(x.fecha) : '—') +
@@ -6313,7 +6335,11 @@ function exalItemHtml_(x) {
 function exalPintarModal_() {
   const n = exalCola.length;
   const nMlp = exalCola.filter(function(x) { return x.mlp; }).length;
-  document.getElementById('exalHeadTxt').textContent = (n === 1 ? 'Exceso de velocidad' : n + ' excesos de velocidad nuevos') + (nMlp ? ' · MLP' : '');
+  const soloPre = exalCola.every(exalEsPre_);
+  document.querySelector('#exalOv .exal-modal').classList.toggle('pre', soloPre);
+  document.getElementById('exalHeadTxt').textContent = soloPre
+    ? 'Pre-alerta MLP: ' + (n === 1 ? 'móvil cerca' : n + ' móviles cerca') + ' de la velocidad máxima'
+    : (n === 1 ? 'Exceso de velocidad' : n + ' avisos de velocidad nuevos') + (nMlp ? ' · MLP' : '');
   document.getElementById('exalHeadSub').textContent = exalCola.some(function(x) { return x.prueba; }) ? 'Prueba' : '';
   document.getElementById('exalLista').innerHTML = exalCola.slice(0, EXAL_MAX_EN_MODAL).map(exalItemHtml_).join('') +
     (n > EXAL_MAX_EN_MODAL ? '<div class="exal-item" style="color:var(--text-2);font-size:13px">y ' + (n - EXAL_MAX_EN_MODAL) + ' más en la pestaña Excesos</div>' : '');
@@ -6321,14 +6347,16 @@ function exalPintarModal_() {
 function exalMostrar_(lista, prueba) {
   exalCrearDom_();
   lista.forEach(function(x) { if (!exalCola.some(function(y) { return y.id === x.id; })) exalCola.push(x); });
-  exalCola.sort(function(a, b) { return (b.mlp ? 1 : 0) - (a.mlp ? 1 : 0) || (b.fecha || '').localeCompare(a.fecha || ''); });
+  const peso = function(x) { return exalEsPre_(x) ? 0 : x.mlp ? 2 : 1; };
+  exalCola.sort(function(a, b) { return peso(b) - peso(a) || (b.fecha || '').localeCompare(a.fecha || ''); });
   exalPintarModal_();
   document.getElementById('exalOv').classList.add('open');
   exalSonar_();
   clearInterval(exalRepTimer); exalRepTimer = null;
   if (!prueba) {
     let reps = 1;
-    const max = exalCola.some(function(x) { return x.mlp; }) ? EXAL_REPETIR_MAX_MLP : EXAL_REPETIR_MAX;
+    const max = exalCola.every(exalEsPre_) ? EXAL_REPETIR_MAX_PRE
+      : exalCola.some(function(x) { return x.mlp; }) ? EXAL_REPETIR_MAX_MLP : EXAL_REPETIR_MAX;
     exalRepTimer = setInterval(function() {
       if (reps++ >= max) { clearInterval(exalRepTimer); exalRepTimer = null; return; }
       exalSonar_();
@@ -6386,10 +6414,12 @@ function exalNotificar_(lista) {
   if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
   const x = lista[0];
   const cuerpo = [x.movil || x.patente,
-    (x.vel != null ? x.vel + ' km/h' : '') + (x.lim != null ? ' en zona de ' + x.lim : ''),
+    (x.vel != null ? x.vel + ' km/h' : '') + (x.maxOp != null ? ' (máximo ' + x.maxOp + ')' : x.lim != null ? ' en zona de ' + x.lim : ''),
     x.conductor, x.ubic].filter(Boolean).join(' · ');
   try {
-    const n = new Notification((lista.length > 1 ? lista.length + ' excesos de velocidad nuevos' : 'Exceso de velocidad') + (x.mlp ? ' · MLP' : ''), { body: cuerpo, tag: 'os-exceso', requireInteraction: true });
+    const titulo = lista.every(exalEsPre_) ? 'Pre-alerta MLP: cerca de la velocidad máxima'
+      : (lista.length > 1 ? lista.length + ' avisos de velocidad nuevos' : 'Exceso de velocidad') + (x.mlp ? ' · MLP' : '');
+    const n = new Notification(titulo, { body: cuerpo, tag: 'os-exceso', requireInteraction: true });
     n.onclick = function() { window.focus(); n.close(); };
   } catch (e) {}
 }
@@ -6397,7 +6427,11 @@ function exalTitulo_(on) {
   clearInterval(exalTituloTimer); exalTituloTimer = null;
   if (!on) { document.title = exalTituloOrig; return; }
   let alt = false;
-  exalTituloTimer = setInterval(function() { alt = !alt; document.title = alt ? '⚠ EXCESO DE VELOCIDAD' : exalTituloOrig; }, 1000);
+  exalTituloTimer = setInterval(function() {
+    alt = !alt;
+    const txt = exalCola.length && exalCola.every(exalEsPre_) ? '⚠ PRE-ALERTA MLP' : '⚠ EXCESO DE VELOCIDAD';
+    document.title = alt ? txt : exalTituloOrig;
+  }, 1000);
 }
 document.addEventListener('keydown', function(ev) {
   const ov = document.getElementById('exalOv');
