@@ -752,7 +752,44 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
 }
 /* Botón toggle tema */
 .btn-theme{width:32px;height:32px;border-radius:8px;border:0.5px solid var(--border-2);background:var(--surface);color:var(--text-2);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:15px;transition:background .12s;flex-shrink:0}
-.btn-theme:hover{background:var(--surface-2)}</style>
+.btn-theme:hover{background:var(--surface-2)}
+/* ── Alerta de excesos nuevos (pop-up con sonido) ── */
+.exal-btn{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:6px 10px;border-radius:8px;cursor:pointer;border:1px solid var(--border);background:var(--surface);color:var(--text-2)}
+.exal-btn.on{border-color:#3B6D11;color:#3B6D11}
+.exal-btn.mudo{border-color:var(--danger-fg);color:#fff;background:var(--danger-fg);animation:exalLatido 1.6s ease-in-out infinite}
+.exal-panel{position:fixed;z-index:9400;width:min(300px,calc(100vw - 16px));background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:14px 16px;font-size:13px}
+.exal-panel label{display:flex;align-items:center;gap:8px;margin:8px 0;cursor:pointer}
+.exal-panel .exal-acc{display:flex;gap:8px;margin-top:12px}
+.exal-panel .exal-acc button{flex:1;padding:7px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);cursor:pointer;font-size:12px}
+.exal-ov{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9600;align-items:center;justify-content:center;padding:12px}
+.exal-ov.open{display:flex}
+.exal-modal{background:var(--surface);border-radius:16px;width:100%;max-width:480px;max-height:90vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.35);border:3px solid var(--danger-fg);animation:exalEntra .25s ease-out}
+.exal-head{background:var(--danger-fg);color:#fff;padding:14px 18px;display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;animation:exalParpadeo 1s step-end infinite}
+.exal-head small{font-weight:500;font-size:12px;opacity:.9;margin-left:auto}
+.exal-item{padding:14px 18px;border-bottom:1px solid var(--border)}
+.exal-item:last-child{border-bottom:none}
+.exal-tit{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.exal-tit b{font-size:16px}
+.exal-vel{font-size:22px;font-weight:800;color:var(--danger-fg);white-space:nowrap}
+.exal-vel small{font-size:12px;font-weight:600;color:var(--text-2)}
+.exal-grid{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin-top:8px;font-size:13px}
+.exal-grid span:nth-child(odd){color:var(--text-2)}
+.exal-item.mlp{background:rgba(212,83,126,.10)}
+.exal-item.pre{background:rgba(217,119,6,.10)}
+.exal-pre{display:inline-block;font-size:10px;font-weight:800;padding:1px 6px;border-radius:6px;background:#B45309;color:#fff;margin-left:6px;vertical-align:2px}
+.exal-modal.pre{border-color:#B45309}
+.exal-modal.pre .exal-head{background:#B45309;animation:none}
+.exal-modal.pre .exal-vel{color:#B45309}
+.exal-modal.pre .exal-btns .ver{background:#B45309}
+.exal-mlp{display:inline-block;font-size:10px;font-weight:800;padding:1px 6px;border-radius:6px;background:#D4537E;color:#fff;margin-left:6px;vertical-align:2px}
+.exal-mio{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:6px;background:#FCEBEB;color:var(--danger-fg);margin-left:6px;vertical-align:2px}
+.exal-btns{display:flex;gap:10px;padding:14px 18px;border-top:1px solid var(--border);position:sticky;bottom:0;background:var(--surface)}
+.exal-btns button{flex:1;padding:11px;border-radius:9px;font-size:14px;font-weight:600;cursor:pointer;border:none}
+.exal-btns .ver{background:var(--danger-fg);color:#fff}
+.exal-btns .ok{background:var(--surface-2);color:var(--text)}
+@keyframes exalEntra{from{transform:scale(.92);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes exalParpadeo{50%{background:#7a1d1d}}
+@keyframes exalLatido{50%{opacity:.65}}</style>
 <script>
 (function(){
   // Restaurar tema guardado (evita flash en dark mode)
@@ -876,6 +913,8 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
         <span class="user-chip-name" id="user-chip-name"></span>
         <span class="user-chip-rol" id="user-chip-rol"></span>
       </div>
+      <!-- Alertas de excesos de velocidad (pop-up + sonido) -->
+      <button class="exal-btn" id="exalBtn" onclick="exAlertaBoton(event)" style="display:none" title="Alertas de excesos de velocidad">Activar alertas de excesos</button>
       <!-- Centro de Notificaciones -->
       <div style="position:relative" id="notifWrap">
         <button class="notif-bell-btn" id="notifBellBtn" onclick="toggleNotifPanel()" title="Notificaciones de planes">
@@ -2053,6 +2092,7 @@ function loadExcesosMLP() {
         .map(n => '<option value="' + exEsc(n) + '">' + exEsc(n) + '</option>').join('');
     sel.value = prev; if (sel.selectedIndex < 0) sel.value = '';
     mlpRender();
+    exalTrasCargarMLP_();
   }).catch(function(err) {
     document.getElementById('mlpLista').innerHTML = '<div class="empty-msg" style="padding:24px;text-align:center;color:var(--danger-fg)">' + exEsc(err && err.message ? err.message : String(err)) + '</div>';
   }).then(function() {
@@ -2099,7 +2139,7 @@ function mlpRender() {
   document.getElementById('mlpKpiTotal').textContent = lista.length;
   document.getElementById('mlpKpiTotalSub').textContent = 'últimos ' + r.dias + ' días · ' + (r.puntosLeidos ? r.puntosDentro.toLocaleString('es-CL') + ' puntos dentro de geocercas' : r.alertasOrvis + (r.alertasOrvis === 1 ? ' alerta Orvis' : ' alertas Orvis'));
   document.getElementById('mlpKpiMax').textContent = max ? '+' + max.exc + ' km/h' : '—';
-  document.getElementById('mlpKpiMaxSub').textContent = max ? max.velMax + ' en ' + max.lim + ' · ' + max.geocerca : 'sin excesos';
+  document.getElementById('mlpKpiMaxSub').textContent = max ? max.velMax + (max.maxOp != null ? ' con máximo ' + max.maxOp : ' en ' + max.lim) + ' · ' + max.geocerca : 'sin excesos';
   document.getElementById('mlpKpiExt').textContent = ext;
   document.getElementById('mlpKpiInt').textContent = int;
 
@@ -2110,7 +2150,7 @@ function mlpRender() {
       '<div class="s">' + exEsc(mlpFecha_(x.inicio)) + ' · ' + exEsc(x.conductor || x.patente) + ' · ' +
       (x.fuente === 'Orvis' ? '<b>alerta Orvis</b>' : exEsc(mlpDur_(x.duracionSeg))) +
       (mlpZona_(x.zona) ? ' · Zona ' + mlpZona_(x.zona).toLowerCase() : '') + '</div></div>' +
-      '<div class="v"><b>+' + x.exc + ' km/h</b><span>' + x.velMax + ' en ' + x.lim + '</span></div></div>';
+      '<div class="v"><b>+' + x.exc + ' km/h</b><span>' + x.velMax + (x.maxOp != null ? ' · máx. ' + x.maxOp + ' (zona ' + x.lim + ')' : ' en ' + x.lim) + '</span></div></div>';
   }).join('') : '<div class="empty-msg" style="padding:24px;text-align:center;color:var(--text-3)">' +
     ((r.puntosLeidos || r.alertasOrvis) && mlpData.geocercas.length ? 'Sin excesos dentro de las geocercas MLP con estos filtros.' : 'Sin datos para medir todavía.') + '</div>';
 
@@ -2241,6 +2281,7 @@ function loadExcesos() {
       exData = d;
       exPoblarFiltros_();
       exRender();
+      exalTrasCargar_();
     })
     .catch(function(err) {
       document.getElementById('exLista').innerHTML = '<div class="empty-msg" style="padding:24px;text-align:center;color:var(--danger-fg)">' + exEsc(err && err.message ? err.message : String(err)) + '</div>';
@@ -5899,6 +5940,7 @@ function doLogin() {
     hideAuthOverlay({ nombre: res.nombre, rol: res.rol });
     loadData();
     startAutoRefresh();
+    exalIniciar();
   };
   var onErr = function(err) {
     btn.disabled = false; btn.textContent = 'Entrar';
@@ -5955,6 +5997,7 @@ function doLogout() {
   localStorage.removeItem('os_token');
   if (refreshTimer) clearTimeout(refreshTimer);
   refreshTimer = null;
+  exalDetener();
   // Los excesos traen permisos calculados para el usuario (puedeDecidir):
   // olvidarlos para que el próximo inicio de sesión los vuelva a pedir.
   exData = null; exSelId = null; exVerifSel = null; exSvId = null; exFiltrosListos = false;
@@ -6021,6 +6064,393 @@ document.addEventListener('keydown', function(e) {
   else if (resetConfVisible) doResetConfirm();
 });
 
+// ── ALERTA DE EXCESOS NUEVOS (pop-up + sonido) ────────────────
+// Consulta source=excesos_nuevos cada EXAL_SEG_VISIBLE s (EXAL_SEG_OCULTO con
+// la pestaña en segundo plano) y abre un pop-up con sonido por cada ID de
+// evento que no se había visto. Los IDs vistos quedan en localStorage: el mismo
+// exceso no vuelve a sonar al recargar ni en otra pestaña abierta.
+// Los navegadores bloquean el audio hasta que la persona hace clic en la
+// página: el botón "Activar alertas de excesos" (o cualquier clic) lo habilita.
+const EXAL_SEG_VISIBLE = 20, EXAL_SEG_OCULTO = 60;
+const EXAL_HORAS_AL_ABRIR = 24;       // al abrir el dashboard, avisar solo los de las últimas 24 h
+const EXAL_REPETIR_SEG = 10, EXAL_REPETIR_MAX = 6; // el sonido se repite hasta que alguien lo vea
+const EXAL_REPETIR_MAX_MLP = 18;  // exceso MLP: sigue sonando hasta 3 min
+const EXAL_REPETIR_MAX_PRE = 3;   // pre-alerta MLP: 3 veces (30 s)
+const EXAL_MISMO_EVENTO_SEG = 180; // misma patente en ≤ 3 min = mismo exceso (llega por Orvis, GPS y la hoja)
+const EXAL_MAX_EN_MODAL = 6;
+const EXAL_LS_VISTOS = 'os_exal_vistos', EXAL_LS_CONF = 'os_exal_conf', EXAL_LS_PAT = 'os_exal_patentes';
+let exalTimer = null, exalCargando = false, exalPrimera = true, exalEsGerente = false;
+let exalCtx = null, exalCola = [], exalRepTimer = null, exalTituloTimer = null;
+let exalIrA = null, exalIrAMlp = null;
+const exalTituloOrig = document.title;
+
+function exalConf_() {
+  let c = {};
+  try { c = JSON.parse(localStorage.getItem(EXAL_LS_CONF) || '{}') || {}; } catch (e) {}
+  return { activo: c.activo !== false, sonido: c.sonido !== false, soloMios: !!c.soloMios };
+}
+function exalGuardarConf_(c) { localStorage.setItem(EXAL_LS_CONF, JSON.stringify(c)); }
+function exalCambiarConf_(k, v) { const c = exalConf_(); c[k] = v; exalGuardarConf_(c); if (k === 'sonido' && v) exalDesbloquearAudio_(); exalPintarBoton_(); }
+function exalVistos_() { try { return JSON.parse(localStorage.getItem(EXAL_LS_VISTOS) || 'null'); } catch (e) { return null; } }
+function exalGuardarVistos_(ids) { localStorage.setItem(EXAL_LS_VISTOS, JSON.stringify(ids.slice(-600))); }
+
+// ── Sonido (Web Audio: no necesita archivos) ──
+function exalAudioListo_() { return !!(exalCtx && exalCtx.state === 'running'); }
+function exalDesbloquearAudio_() {
+  try {
+    if (!exalCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return Promise.resolve();
+      exalCtx = new AC();
+      exalCtx.onstatechange = exalPintarBoton_;
+    }
+    if (exalCtx.state !== 'running') return exalCtx.resume().then(exalPintarBoton_, function() {});
+  } catch (e) {}
+  exalPintarBoton_();
+  return Promise.resolve();
+}
+function exalTocar_(pitidos, tonos) {
+  if (!exalAudioListo_()) return;
+  tonos = tonos || [990, 660];
+  const t0 = exalCtx.currentTime + 0.03;
+  for (let k = 0; k < pitidos; k++) {
+    const a = t0 + k * 0.22;
+    const o = exalCtx.createOscillator(), g = exalCtx.createGain();
+    o.type = 'square';
+    o.frequency.value = tonos[k % tonos.length];
+    o.connect(g); g.connect(exalCtx.destination);
+    g.gain.setValueAtTime(0.0001, a);
+    g.gain.exponentialRampToValueAtTime(0.22, a + 0.02);
+    g.gain.setValueAtTime(0.22, a + 0.16);
+    g.gain.exponentialRampToValueAtTime(0.0001, a + 0.2);
+    o.start(a); o.stop(a + 0.21);
+  }
+}
+// Exceso: alarma aguda de 6 pitidos. Pre-alerta MLP (solo pre-alertas en pantalla): 3 pitidos más graves.
+function exalSonar_() {
+  if (!exalConf_().sonido) return;
+  if (exalCola.length && exalCola.every(exalEsPre_)) exalTocar_(3, [520, 520, 700]);
+  else exalTocar_(6);
+}
+function exalEsPre_(x) { return x.nivel === 'prealerta'; }
+
+// Cualquier clic o tecla habilita el audio (si las alertas tienen sonido).
+function exalGesto_(ev) {
+  if (!sessionToken || (ev.target && ev.target.closest && ev.target.closest('#exalBtn'))) return;
+  const c = exalConf_();
+  if (!c.activo || !c.sonido || exalAudioListo_()) return;
+  exalDesbloquearAudio_().then(function() {
+    const ov = document.getElementById('exalOv');
+    if (ov && ov.classList.contains('open')) exalSonar_();
+  });
+}
+document.addEventListener('pointerdown', exalGesto_, true);
+document.addEventListener('keydown', exalGesto_, true);
+
+// ── Botón del encabezado y panel de opciones ──
+function exalPintarBoton_() {
+  const b = document.getElementById('exalBtn');
+  if (!b) return;
+  const c = exalConf_();
+  b.classList.remove('on', 'mudo');
+  if (!c.activo) { b.innerHTML = ICONS.bell + ' Alertas apagadas'; b.title = 'Las alertas de excesos están apagadas'; }
+  else if (c.sonido && !exalAudioListo_()) { b.classList.add('mudo'); b.innerHTML = ICONS.bell + ' Activar alertas de excesos'; b.title = 'El navegador bloquea el sonido hasta que hagas clic: actívalo acá'; }
+  else { b.classList.add('on'); b.innerHTML = ICONS.bell + ' Alertas de excesos' + (c.sonido ? '' : ' (sin sonido)'); b.title = 'Opciones de alertas de excesos'; }
+}
+function exAlertaBoton(ev) {
+  if (ev) ev.stopPropagation();
+  const c = exalConf_();
+  if (!c.activo || (c.sonido && !exalAudioListo_())) {
+    c.activo = true; exalGuardarConf_(c);
+    exalDesbloquearAudio_().then(function() { exalTocar_(2); });
+    exalPedirNotif_();
+    exalPintarBoton_();
+    return;
+  }
+  exalTogglePanel_();
+}
+function exalPedirNotif_() {
+  if (!('Notification' in window) || Notification.permission !== 'default') return;
+  try { Notification.requestPermission().then(function() { if (exalPanelAbierto_()) exalPintarPanel_(); }); } catch (e) {}
+}
+function exalPanelAbierto_() { const p = document.getElementById('exalPanel'); return p && p.style.display !== 'none'; }
+function exalPintarPanel_() {
+  const c = exalConf_();
+  const p = document.getElementById('exalPanel');
+  const notif = !('Notification' in window) ? 'no disponibles en este navegador'
+    : Notification.permission === 'granted' ? 'activados'
+    : Notification.permission === 'denied' ? 'bloqueados (se habilitan en el candado de la barra de direcciones)'
+    : '<a href="#" onclick="exalPedirNotif_();return false">activar</a>';
+  p.innerHTML = '<div style="font-weight:700;margin-bottom:2px">Alertas de excesos de velocidad</div>' +
+    '<div style="font-size:11px;color:var(--text-2)">El dashboard revisa cada ' + EXAL_SEG_VISIBLE + ' s si llegó un exceso nuevo. En MLP el máximo es el límite − 10 km/h y hay pre-alerta desde 3 km/h antes; MLP se avisa siempre.</div>' +
+    '<label><input type="checkbox"' + (c.activo ? ' checked' : '') + ' onchange="exalCambiarConf_(\'activo\',this.checked)"> Mostrar pop-up</label>' +
+    '<label><input type="checkbox"' + (c.sonido ? ' checked' : '') + ' onchange="exalCambiarConf_(\'sonido\',this.checked)"> Con sonido</label>' +
+    (exalEsGerente ? '' : '<label><input type="checkbox"' + (c.soloMios ? ' checked' : '') + ' onchange="exalCambiarConf_(\'soloMios\',this.checked)"> Solo mis móviles</label>') +
+    '<div style="font-size:12px;color:var(--text-2)">Avisos del navegador con la pestaña en segundo plano: ' + notif + '</div>' +
+    '<div class="exal-acc"><button type="button" onclick="exalProbar()">Probar alerta</button><button type="button" onclick="exalCerrarPanel_()">Cerrar</button></div>';
+}
+function exalCerrarPanel_() { const p = document.getElementById('exalPanel'); if (p) p.style.display = 'none'; }
+function exalTogglePanel_() {
+  const p = document.getElementById('exalPanel'), b = document.getElementById('exalBtn');
+  if (exalPanelAbierto_()) { exalCerrarPanel_(); return; }
+  exalPintarPanel_();
+  const r = b.getBoundingClientRect();
+  p.style.top = (r.bottom + 8) + 'px';
+  p.style.left = Math.max(8, Math.min(r.left, window.innerWidth - p.offsetWidth - 8, window.innerWidth - 308)) + 'px';
+  p.style.display = '';
+}
+document.addEventListener('click', function(ev) {
+  if (!exalPanelAbierto_()) return;
+  const p = document.getElementById('exalPanel'), b = document.getElementById('exalBtn');
+  if (!p.contains(ev.target) && !b.contains(ev.target)) exalCerrarPanel_();
+});
+
+// ── Consulta periódica ──
+function exalCrearDom_() {
+  if (document.getElementById('exalOv')) return;
+  const ov = document.createElement('div');
+  ov.className = 'exal-ov'; ov.id = 'exalOv';
+  ov.setAttribute('role', 'alertdialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'exalHeadTxt');
+  ov.innerHTML = '<div class="exal-modal">' +
+    '<div class="exal-head">' + ICONS.alertTriMd + ' <span id="exalHeadTxt">Exceso de velocidad</span><small id="exalHeadSub"></small></div>' +
+    '<div id="exalLista"></div>' +
+    '<div class="exal-btns"><button type="button" class="ok" onclick="exalCerrar()">Entendido</button>' +
+    '<button type="button" class="ver" id="exalBtnVer" onclick="exalVer()">Ver en Excesos</button></div></div>';
+  document.body.appendChild(ov);
+  const p = document.createElement('div');
+  p.className = 'exal-panel'; p.id = 'exalPanel'; p.style.display = 'none';
+  document.body.appendChild(p);
+}
+function exalIniciar() {
+  exalDetener();
+  exalCrearDom_();
+  exalPrimera = true;
+  const b = document.getElementById('exalBtn');
+  if (b) b.style.display = '';
+  exalPintarBoton_();
+  exalConsultar_();
+}
+function exalDetener() {
+  clearTimeout(exalTimer); exalTimer = null;
+  if (document.getElementById('exalOv')) exalCerrar();
+  exalCerrarPanel_();
+  const b = document.getElementById('exalBtn');
+  if (b) b.style.display = 'none';
+}
+function exalProgramar_() {
+  clearTimeout(exalTimer);
+  const seg = document.hidden ? EXAL_SEG_OCULTO : EXAL_SEG_VISIBLE;
+  exalTimer = setTimeout(exalConsultar_, seg * 1000 + Math.floor(Math.random() * 5000));
+}
+function exalConsultar_() {
+  if (!sessionToken) return;
+  if (exalCargando) { exalProgramar_(); return; }
+  exalCargando = true;
+  new Promise(function(resolve, reject) {
+    if (IS_GAS) google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getExcesosNuevos({ token: sessionToken });
+    else authFetch('excesos_nuevos', { token: sessionToken }).then(resolve, reject);
+  })
+    .then(exalProcesar_)
+    .catch(function() { /* sin red o Apps Script ocupado: se reintenta en la próxima vuelta */ })
+    .then(function() { exalCargando = false; if (sessionToken) exalProgramar_(); });
+}
+document.addEventListener('visibilitychange', function() {
+  if (!document.hidden && sessionToken && exalTimer && !exalCargando) exalConsultar_();
+});
+
+function exalProcesar_(d) {
+  if (!d || d.error || d.authError || !Array.isArray(d.excesos)) return;
+  exalEsGerente = !!d.esGerente;
+  const alAbrir = exalPrimera;
+  exalPrimera = false;
+  const conf = exalConf_();
+  let vistos = exalVistos_();
+  const primeraVez = !Array.isArray(vistos); // primer uso en este navegador: solo se registran
+  if (primeraVez) vistos = [];
+  const ya = new Set(vistos);
+  const nuevos = d.excesos.filter(function(x) { return x.id && !ya.has(x.id); });
+  if (!nuevos.length) { if (primeraVez) exalGuardarVistos_(vistos); return; }
+  const corte = Date.now() - EXAL_HORAS_AL_ABRIR * 3600000;
+  // Un mismo exceso puede llegar por varias vías (alerta Orvis, GPS medido y
+  // la fila de la hoja): misma patente en ≤ EXAL_MISMO_EVENTO_SEG = un aviso.
+  let porPat = {};
+  try { porPat = JSON.parse(localStorage.getItem(EXAL_LS_PAT) || '{}') || {}; } catch (e) {}
+  const patNorm = function(p) { return String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+  const repetido = function(x) {
+    const t = x.fecha ? new Date(x.fecha).getTime() : NaN;
+    // Pre-alerta y exceso se cuentan aparte: si después de la pre-alerta se pasa, vuelve a sonar.
+    const p = patNorm(x.patente) + (exalEsPre_(x) ? '|pre' : '');
+    if (!patNorm(x.patente) || isNaN(t)) return false;
+    const prev = porPat[p];
+    porPat[p] = Math.max(prev || 0, t);
+    return prev != null && Math.abs(t - prev) <= EXAL_MISMO_EVENTO_SEG * 1000;
+  };
+  nuevos.sort(function(a, b) { return (a.fecha || '').localeCompare(b.fecha || ''); });
+  const avisar = nuevos.filter(function(x) {
+    if (repetido(x)) return false;
+    if (primeraVez) return false;
+    if (alAbrir && x.fecha && new Date(x.fecha).getTime() < corte) return false;
+    // MLP no admite tolerancia: se avisa siempre, aunque esté marcado "Solo mis móviles".
+    if (conf.soloMios && !d.esGerente && !x.puedeDecidir && !x.mlp) return false;
+    return true;
+  });
+  const hace1d = Date.now() - 86400000;
+  Object.keys(porPat).forEach(function(k) { if (porPat[k] < hace1d) delete porPat[k]; });
+  localStorage.setItem(EXAL_LS_PAT, JSON.stringify(porPat));
+  nuevos.forEach(function(x) { vistos.push(x.id); });
+  exalGuardarVistos_(vistos);
+  if (avisar.length && conf.activo) exalMostrar_(avisar, false);
+  if (exData && !exCargando) loadExcesos(); // la bandeja de Excesos ya cargada se pone al día
+  if (mlpData && !mlpCargando && nuevos.some(function(x) { return x.mlp; })) loadExcesosMLP();
+}
+
+// ── Pop-up ──
+function exalItemHtml_(x) {
+  function f(et, val) { return val ? '<span>' + exEsc(et) + '</span><span>' + exEsc(val) + '</span>' : ''; }
+  const vel = x.vel != null ? x.vel : (x.velMax != null ? x.velMax : '—');
+  let lim = x.lim != null ? x.lim + ' km/h' + (x.exc != null ? '  (+' + x.exc + ' km/h)' : '') : '';
+  if (x.maxOp != null) { // MLP: se circula 10 km/h bajo el límite de la geocerca
+    const dif = x.exc != null ? x.exc : (vel !== '—' ? vel - x.maxOp : null);
+    lim = 'máx. ' + x.maxOp + ' km/h (geocerca ' + x.lim + ')' +
+      (dif == null ? '' : dif > 0 ? '  +' + dif + ' km/h' : dif === 0 ? '  · justo en el máximo' : '  · a ' + (-dif) + ' km/h del máximo');
+  }
+  const sub = [x.movil && x.patente ? x.patente : '', x.cliente].filter(Boolean).join(' · ');
+  const pre = exalEsPre_(x);
+  return '<div class="exal-item' + (pre ? ' pre' : x.mlp ? ' mlp' : '') + '"><div class="exal-tit"><div><b>' + exEsc(x.movil || x.patente || 'Móvil sin identificar') + '</b>' +
+    (pre ? '<span class="exal-pre">PRE-ALERTA MLP</span>' : x.mlp ? '<span class="exal-mlp">EXCESO MLP</span>' : '') +
+    (x.puedeDecidir && !exalEsGerente ? '<span class="exal-mio">TU MÓVIL</span>' : '') +
+    (sub ? '<div style="font-size:12px;color:var(--text-2)">' + exEsc(sub) + '</div>' : '') + '</div>' +
+    '<div class="exal-vel">' + exEsc(vel) + ' <small>km/h</small></div></div>' +
+    '<div class="exal-grid">' +
+      f(x.maxOp != null ? 'Máximo' : 'Límite', lim || '—') +
+      f('Conductor', x.conductor || '—') +
+      f(x.mlp ? 'Geocerca' : 'Lugar', x.ubic || '—') +
+      f('Hora', x.fecha ? exFechaCorta_(x.fecha) : '—') +
+      (x.velMax != null && x.velMax !== x.vel ? f('Máxima', x.velMax + ' km/h') : '') +
+      f('Duración', x.duracion) +
+      f('Jefe', x.jefe) +
+      (x.mlp && x.fuente ? f('Origen', x.fuente === 'GPS' ? 'Posición GPS medida contra la geocerca' : 'Alerta Orvis por geocerca') : '') +
+    '</div></div>';
+}
+function exalPintarModal_() {
+  const n = exalCola.length;
+  const nMlp = exalCola.filter(function(x) { return x.mlp; }).length;
+  const soloPre = exalCola.every(exalEsPre_);
+  document.querySelector('#exalOv .exal-modal').classList.toggle('pre', soloPre);
+  document.getElementById('exalHeadTxt').textContent = soloPre
+    ? 'Pre-alerta MLP: ' + (n === 1 ? 'móvil cerca' : n + ' móviles cerca') + ' de la velocidad máxima'
+    : (n === 1 ? 'Exceso de velocidad' : n + ' avisos de velocidad nuevos') + (nMlp ? ' · MLP' : '');
+  document.getElementById('exalHeadSub').textContent = exalCola.some(function(x) { return x.prueba; }) ? 'Prueba' : '';
+  document.getElementById('exalLista').innerHTML = exalCola.slice(0, EXAL_MAX_EN_MODAL).map(exalItemHtml_).join('') +
+    (n > EXAL_MAX_EN_MODAL ? '<div class="exal-item" style="color:var(--text-2);font-size:13px">y ' + (n - EXAL_MAX_EN_MODAL) + ' más en la pestaña Excesos</div>' : '');
+}
+function exalMostrar_(lista, prueba) {
+  exalCrearDom_();
+  lista.forEach(function(x) { if (!exalCola.some(function(y) { return y.id === x.id; })) exalCola.push(x); });
+  const peso = function(x) { return exalEsPre_(x) ? 0 : x.mlp ? 2 : 1; };
+  exalCola.sort(function(a, b) { return peso(b) - peso(a) || (b.fecha || '').localeCompare(a.fecha || ''); });
+  exalPintarModal_();
+  document.getElementById('exalOv').classList.add('open');
+  exalSonar_();
+  clearInterval(exalRepTimer); exalRepTimer = null;
+  if (!prueba) {
+    let reps = 1;
+    const max = exalCola.every(exalEsPre_) ? EXAL_REPETIR_MAX_PRE
+      : exalCola.some(function(x) { return x.mlp; }) ? EXAL_REPETIR_MAX_MLP : EXAL_REPETIR_MAX;
+    exalRepTimer = setInterval(function() {
+      if (reps++ >= max) { clearInterval(exalRepTimer); exalRepTimer = null; return; }
+      exalSonar_();
+    }, EXAL_REPETIR_SEG * 1000);
+  }
+  exalNotificar_(lista);
+  exalTitulo_(true);
+}
+function exalCerrar() {
+  const ov = document.getElementById('exalOv');
+  if (ov) ov.classList.remove('open');
+  exalCola = [];
+  clearInterval(exalRepTimer); exalRepTimer = null;
+  exalTitulo_(false);
+}
+function exalVer() {
+  const primero = exalCola[0];
+  exalCerrar();
+  if (!primero || primero.prueba) return;
+  const tabBtn = document.querySelector('.tab[onclick*="\'excesos\'"]');
+  if (tabBtn && !tabBtn.classList.contains('active')) tabBtn.click();
+  // Alertas de la cola MLP (Orvis / GPS medido) → sección Excesos MLP.
+  if (primero.mlp && primero.fuente) {
+    if (exSeccionActual !== 'mlp') exSeccion('mlp');
+    exalIrAMlp = primero.id;
+    if (!mlpCargando) loadExcesosMLP(); // al terminar se selecciona (exalTrasCargarMLP_)
+    return;
+  }
+  if (exSeccionActual !== 'general') exSeccion('general');
+  exalIrA = primero.id;
+  if (!exCargando) loadExcesos(); // al terminar la carga se selecciona el exceso (exalTrasCargar_)
+}
+// Llamado desde loadExcesos al terminar: deja visible y seleccionado el exceso del pop-up.
+function exalTrasCargar_() {
+  if (!exalIrA || !exData) return;
+  const id = exalIrA;
+  exalIrA = null;
+  if (!exData.excesos.some(function(x) { return x.id === id; })) return;
+  ['exFiltJefe', 'exFiltCliente', 'exFiltZona', 'exFiltTexto'].forEach(function(k) { document.getElementById(k).value = ''; });
+  document.getElementById('exFiltEstado').value = 'todos';
+  document.getElementById('exFiltPeriodo').value = 'todo';
+  exRender();
+  exSeleccionar_(id);
+}
+function exalTrasCargarMLP_() {
+  if (!exalIrAMlp || !mlpData) return;
+  const id = exalIrAMlp;
+  exalIrAMlp = null;
+  if (!mlpData.excesos.some(function(x) { return x.id === id; })) return;
+  const g = document.getElementById('mlpFiltGeo');
+  if (g) g.value = '';
+  mlpSeleccionar(id);
+}
+function exalNotificar_(lista) {
+  if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const x = lista[0];
+  const cuerpo = [x.movil || x.patente,
+    (x.vel != null ? x.vel + ' km/h' : '') + (x.maxOp != null ? ' (máximo ' + x.maxOp + ')' : x.lim != null ? ' en zona de ' + x.lim : ''),
+    x.conductor, x.ubic].filter(Boolean).join(' · ');
+  try {
+    const titulo = lista.every(exalEsPre_) ? 'Pre-alerta MLP: cerca de la velocidad máxima'
+      : (lista.length > 1 ? lista.length + ' avisos de velocidad nuevos' : 'Exceso de velocidad') + (x.mlp ? ' · MLP' : '');
+    const n = new Notification(titulo, { body: cuerpo, tag: 'os-exceso', requireInteraction: true });
+    n.onclick = function() { window.focus(); n.close(); };
+  } catch (e) {}
+}
+function exalTitulo_(on) {
+  clearInterval(exalTituloTimer); exalTituloTimer = null;
+  if (!on) { document.title = exalTituloOrig; return; }
+  let alt = false;
+  exalTituloTimer = setInterval(function() {
+    alt = !alt;
+    const txt = exalCola.length && exalCola.every(exalEsPre_) ? '⚠ PRE-ALERTA MLP' : '⚠ EXCESO DE VELOCIDAD';
+    document.title = alt ? txt : exalTituloOrig;
+  }, 1000);
+}
+document.addEventListener('keydown', function(ev) {
+  const ov = document.getElementById('exalOv');
+  if (ev.key === 'Escape' && ov && ov.classList.contains('open')) exalCerrar();
+});
+function exalProbar() {
+  exalCerrarPanel_();
+  const d = new Date(), hh = function(n) { return String(n).padStart(2, '0'); };
+  exalDesbloquearAudio_().then(function() {
+    exalMostrar_([{
+      id: 'prueba-' + d.getTime(), prueba: true,
+      movil: 'Móvil de prueba', patente: 'PRUEBA', cliente: 'Cliente de prueba',
+      conductor: 'Conductor de prueba', vel: 87, lim: 60, exc: 27,
+      ubic: 'Dirección de ejemplo', jefe: '',
+      fecha: getTodayISO() + 'T' + hh(d.getHours()) + ':' + hh(d.getMinutes()) + ':' + hh(d.getSeconds())
+    }], true);
+  });
+}
+
 // ── INIT ──────────────────────────────────────────────────────
 (function initAuth() {
   if (_pendingResetToken) { showAuthScreen('reset-confirm'); return; }
@@ -6028,6 +6458,7 @@ document.addEventListener('keydown', function(e) {
   hideAuthOverlay(null);
   loadData();
   startAutoRefresh();
+  exalIniciar();
 })();
 
 </script>
