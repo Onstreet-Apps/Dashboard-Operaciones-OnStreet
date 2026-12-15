@@ -2231,7 +2231,7 @@ function mlpSeleccionar(id) {
 // EXCESOS DE VELOCIDAD — bandeja de revisión
 // ============================================================================
 // Lee la hoja "Excesos de velocidad" del Unificador (vía Apps Script) y deja
-// que el jefe de cada móvil, gerencia o prevención de riesgos marquen Validado / Desestimado con su
+// que los jefes de operaciones, gerencia o prevención de riesgos marquen Validado / Desestimado con su
 // motivo. La decisión se escribe en la misma hoja, junto con quién y cuándo.
 // Los datos se guardan en exData (no en allData) porque loadData() reinicia
 // allData en cada actualización automática.
@@ -2295,7 +2295,7 @@ function loadExcesos() {
 function exPoblarFiltros_() {
   const xs = exData.excesos;
   const unicos = k => Array.from(new Set(xs.map(x => x[k]).filter(v => v && v !== 'Sin asignación'))).sort((a, b) => a.localeCompare(b, 'es'));
-  const tieneMios = xs.some(x => x.puedeDecidir) && !exData.usuario.esGerente;
+  const tieneMios = xs.some(x => x.esMio);
 
   const selJ = document.getElementById('exFiltJefe');
   const prevJ = selJ.value;
@@ -2332,7 +2332,7 @@ function exEnPeriodo_(x, per) {
 function exFiltroBase_(x) {
   const jefe = document.getElementById('exFiltJefe').value;
   const cli = document.getElementById('exFiltCliente').value;
-  if (jefe === EX_MIOS_ && !x.puedeDecidir) return false;
+  if (jefe === EX_MIOS_ && !x.esMio) return false;
   if (jefe && jefe !== EX_MIOS_ && x.jefe !== jefe) return false;
   if (cli && x.cliente !== cli) return false;
   return true;
@@ -2435,8 +2435,10 @@ function exRenderKpis_() {
   document.getElementById('exKpiVal').textContent = base.filter(x => x.decision === 'Validado' && (x.fecha || '').slice(0, 7) === mes).length;
   document.getElementById('exKpiDes').textContent = base.filter(x => x.decision === 'Desestimado' && (x.fecha || '').slice(0, 7) === mes).length;
 
-  // Contador en la pestaña: lo que este usuario tiene por decidir.
-  const mios = exData.excesos.filter(x => x.puedeDecidir && exEsPendiente_(x)).length;
+  // Contador en la pestaña: pendientes de sus propios móviles (si tiene) o,
+  // para gerencia / prevención, todo lo pendiente.
+  const tieneMios = exData.excesos.some(x => x.esMio);
+  const mios = exData.excesos.filter(x => (tieneMios ? x.esMio : x.puedeDecidir) && exEsPendiente_(x)).length;
   document.getElementById('exTabCnt').textContent = mios ? (mios > 99 ? '99+' : mios) : '';
 }
 
@@ -2587,7 +2589,7 @@ function exRenderDetalle_() {
       (!exEsPendiente_(x) || x.decision === 'En revisión' ? '<button class="ex-btn ex-btn-sec" onclick="exDecidir(\'Pendiente\')">Volver a pendiente</button>' : '') +
       '</div><div class="ex-msg" id="exMsg" style="color:var(--text-3)">Para desestimar hay que indicar el motivo. Sin motivo, la hoja marca el registro como "Falta motivo / descargo".</div></div>';
   } else {
-    decidir = '<div class="ex-decidir"><div class="ex-msg" style="color:var(--text-3)">Solo ' + exEsc(x.jefe && x.jefe !== 'Sin asignación' ? x.jefe : 'el jefe del móvil') + ' o gerencia / prevención de riesgos pueden decidir o verificar este exceso.</div></div>';
+    decidir = '<div class="ex-decidir"><div class="ex-msg" style="color:var(--text-3)">Solo los jefes de operaciones, gerencia o prevención de riesgos pueden decidir o verificar este exceso.</div></div>';
   }
 
   let visual;

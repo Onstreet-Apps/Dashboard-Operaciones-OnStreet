@@ -5197,9 +5197,10 @@ function inicializarHojaUsuarios() {
 // onEdit; el correo de validados está desactivado), así que escribir desde el
 // dashboard equivale a escribirlo a mano.
 //
-// Quién puede decidir: el jefe de operaciones del móvil (su correo coincide
-// con "Correo KAM" o su nombre con "Jefe de operaciones") y los usuarios con
-// rol admin, gerente o prevencionista.
+// Quién puede decidir: cualquier jefe de operaciones (rol con "jefe" en la hoja
+// Usuarios, o su correo/nombre aparece como "Correo KAM" / "Jefe de operaciones"
+// de algún móvil) y los usuarios con rol admin, gerente o prevencionista.
+// Todos ellos pueden validar o desestimar excesos de TODOS los móviles.
 //
 // Se lee sin caché a propósito: es una bandeja de trabajo y tiene que reflejar
 // al instante lo que otro jefe acaba de decidir.
@@ -5264,15 +5265,33 @@ function excesosAsegurarColsRevision_(sh, col) {
 
 // Roles que pueden decidir y verificar excesos de TODOS los móviles
 // (se busca el texto dentro del rol de la hoja Usuarios, sin tildes ni mayúsculas).
-const EXCESOS_ROLES_GENERALES = ['admin', 'gerente', 'prevencionista'];
-function excesosEsRevisorGeneral_(rolNormalizado) {
-  return EXCESOS_ROLES_GENERALES.some(function(r) { return rolNormalizado.indexOf(r) >= 0; });
-}
-
-function excesosPuedeDecidir_(usuario, jefe, correoKam) {
+// "jefe" cubre "Jefe de operaciones"; "gerente" cubre "Gerente de operaciones".
+const EXCESOS_ROLES_GENERALES = ['admin', 'gerente', 'prevencionista', 'jefe'];
+function excesosEsRevisorGeneral_(usuario, sh, col) {
   if (!usuario) return false;
   const rol = normalize_(usuario.rol);
-  if (excesosEsRevisorGeneral_(rol)) return true;
+  if (EXCESOS_ROLES_GENERALES.some(function(r) { return rol.indexOf(r) >= 0; })) return true;
+  return excesosEsJefeDeAlgunMovil_(usuario, sh, col);
+}
+
+// ¿El usuario figura como jefe de operaciones de algún móvil de la hoja? Así un
+// jefe tiene acceso total aunque su rol en Usuarios no diga "jefe".
+function excesosEsJefeDeAlgunMovil_(usuario, sh, col) {
+  const email = normalize_(usuario.email);
+  const nombre = normalize_(usuario.nombre);
+  const n = sh.getLastRow() - EXCESOS_FILA_ENC;
+  if (n <= 0) return false;
+  return ['correoKam', 'jefe'].some(function(k) {
+    const buscado = k === 'correoKam' ? email : nombre;
+    if (!col[k] || !buscado) return false;
+    return sh.getRange(EXCESOS_FILA_ENC + 1, col[k], n, 1).getDisplayValues()
+      .some(function(r) { return normalize_(r[0]) === buscado; });
+  });
+}
+
+// ¿Es un móvil a cargo de este usuario? (para el filtro "Mis móviles")
+function excesosEsMio_(usuario, jefe, correoKam) {
+  if (!usuario) return false;
   const email = normalize_(usuario.email);
   if (email && email === normalize_(correoKam)) return true;
   const nombre = normalize_(usuario.nombre);
@@ -5430,6 +5449,7 @@ function getExcesosVelocidad(params) {
 
   const sh = excesosHoja_();
   const col = excesosColumnas_(sh);
+  const esRevisorGeneral = excesosEsRevisorGeneral_(usuario, sh, col);
   const ultimaFila = sh.getLastRow();
   const excesos = [];
   let reemplazos = null;
@@ -5456,6 +5476,7 @@ function getExcesosVelocidad(params) {
           control = excesosControlReemplazo_(control, t('decision'), t('motivo'));
         }
       }
+      const esMio = excesosEsMio_(usuario, jefe, correoKam);
       const evidencia = t('evidencia');
       excesos.push({
         fila: EXCESOS_FILA_ENC + 1 + i,
@@ -5479,7 +5500,8 @@ function getExcesosVelocidad(params) {
         evidencia: evidencia.length > 600 ? evidencia.slice(0, 600) + '…' : evidencia,
         motivo: t('motivo'),
         revisadoPor: t('revisadoPor'), fechaRevision: t('fechaRevision'),
-        puedeDecidir: excesosPuedeDecidir_(usuario, jefe, correoKam)
+        esMio: esMio,
+        puedeDecidir: esRevisorGeneral || esMio
       });
     });
   }
@@ -5493,14 +5515,13 @@ function getExcesosVelocidad(params) {
     }
   } catch (e) { /* sin lista: el usuario escribe el motivo */ }
 
-  const rol = normalize_(usuario.rol);
   return {
     excesos: excesos,
     motivos: motivos,
     verificados: leerLimitesVerificados_(),
     usuario: {
       nombre: usuario.nombre, email: usuario.email, rol: usuario.rol,
-      esGerente: excesosEsRevisorGeneral_(rol)
+      esGerente: esRevisorGeneral
     },
     lastUpdated: new Date().toISOString()
   };
@@ -5546,8 +5567,8 @@ function decidirExcesoVelocidad(params) {
         if (excesosVacio_(correoKam)) correoKam = reemplazo.correoKam;
       }
     }
-    if (!excesosPuedeDecidir_(usuario, jefe, correoKam)) {
-      return { error: 'Solo el jefe de este móvil (' + (jefe || 'sin asignar') + ') o gerencia / prevención de riesgos pueden decidir este exceso' };
+    if (!excesosEsMio_(usuario, jefe, correoKam) && !excesosEsRevisorGeneral_(usuario, sh, col)) {
+      return { error: 'Solo los jefes de operaciones, gerencia o prevención de riesgos pueden decidir este exceso' };
     }
 
     excesosAsegurarColsRevision_(sh, col);
@@ -5885,8 +5906,8 @@ function verificarLimiteExceso(params) {
     }
 
     function celda(k) { return col[k] ? sh.getRange(fila, col[k]).getDisplayValue() : ''; }
-    if (!excesosPuedeDecidir_(usuario, celda('jefe'), celda('correoKam'))) {
-      return { error: 'Solo el jefe de este móvil (' + (celda('jefe') || 'sin asignar') + ') o gerencia / prevención de riesgos pueden verificar este exceso' };
+    if (!excesosEsMio_(usuario, celda('jefe'), celda('correoKam')) && !excesosEsRevisorGeneral_(usuario, sh, col)) {
+      return { error: 'Solo los jefes de operaciones, gerencia o prevención de riesgos pueden verificar este exceso' };
     }
     const coord = parseLatLng(celda('coord'));
     if (!coord) return { error: 'Este exceso no tiene coordenadas GPS: no se puede ubicar en el mapa' };
