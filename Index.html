@@ -1782,8 +1782,8 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
         </span>
         <span style="flex:1"></span>
         <select id="estFiltPeriodo" onchange="estRender()" aria-label="Período">
-          <option value="30">Últimos 30 días</option>
-          <option value="90" selected>Últimos 90 días</option>
+          <option value="30" selected>Últimos 30 días</option>
+          <option value="90">Últimos 90 días</option>
           <option value="180">Últimos 6 meses</option>
           <option value="365">Último año</option>
           <option value="mes">Mes en curso</option>
@@ -2436,11 +2436,13 @@ function exPoblarFiltros_() {
 
   const selJ = document.getElementById('exFiltJefe');
   const prevJ = selJ.value;
-  selJ.innerHTML = (tieneMios ? '<option value="' + EX_MIOS_ + '">Mis móviles</option>' : '') +
-    '<option value="">Todos los jefes</option>' +
+  // Siempre abre en "Todos los jefes": abrir en "Mis móviles" dejaba la lista
+  // vacía a los jefes sin pendientes y parecía que no cargaba.
+  selJ.innerHTML = '<option value="">Todos los jefes</option>' +
+    (tieneMios ? '<option value="' + EX_MIOS_ + '">Mis móviles</option>' : '') +
     unicos('jefe').map(j => '<option value="' + exEsc(j) + '">' + exEsc(j) + '</option>').join('') +
     '<option value="Sin asignación">Sin asignación</option>';
-  selJ.value = exFiltrosListos ? prevJ : (tieneMios ? EX_MIOS_ : '');
+  selJ.value = exFiltrosListos ? prevJ : '';
   if (selJ.selectedIndex < 0) selJ.value = '';
 
   const selC = document.getElementById('exFiltCliente');
