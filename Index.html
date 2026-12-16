@@ -2037,12 +2037,12 @@ function switchTab(ev,name){
 }
 
 // ============================================================================
-// EXCESOS MLP — medición estricta contra las geocercas de Minera Los Pelambres
+// EXCESOS MLP — alertas Orvis por geocerca de Minera Los Pelambres
 // ============================================================================
-// El backend (getExcesosMLP) cruza el recorrido GPS de los móviles de MLP con
-// las geocercas de la pestaña "Geocercas MLP" y devuelve los eventos de exceso.
-// Acá solo se muestran: mapa con las geocercas coloreadas por límite (mismos
-// colores del documento de Skynav), lista de eventos y resumen por geocerca.
+// El backend (getExcesosMLP) lee SOLO las alertas MLP que llegan a la hoja
+// «Excesos de velocidad» del Unificador; el dashboard no calcula excesos por su
+// cuenta. Acá se muestran: mapa con las geocercas coloreadas por límite (mismos
+// colores del documento de Skynav), lista de alertas y resumen por geocerca.
 let mlpData = null, mlpCargando = false, mlpSelId = null;
 let exSeccionActual = 'general';
 
@@ -2081,7 +2081,7 @@ function loadExcesosMLP() {
     else authFetch('excesos_mlp', params).then(resolve).catch(reject);
   }).then(function(d) {
     if (!d || d.error || d.authError) {
-      const msg = d && (d.error === 'token_invalido' || d.authError) ? 'Tu sesión expiró. Vuelve a iniciar sesión.' : ('No se pudo cargar la medición MLP: ' + (d && d.error || 'sin respuesta'));
+      const msg = d && (d.error === 'token_invalido' || d.authError) ? 'Tu sesión expiró. Vuelve a iniciar sesión.' : ('No se pudieron cargar los excesos MLP: ' + (d && d.error || 'sin respuesta'));
       document.getElementById('mlpLista').innerHTML = '<div class="empty-msg" style="padding:24px;text-align:center;color:var(--danger-fg)">' + exEsc(msg) + '</div>';
       return;
     }
@@ -2119,16 +2119,10 @@ function mlpRender() {
   const aviso = document.getElementById('mlpAviso');
   const msgs = [];
   if (!mlpData.geocercas.length) msgs.push('<b>Faltan las geocercas.</b> La pestaña «Geocercas MLP» del Unificador está vacía. Se cargan desde el KMZ/KML de Skynav (función <code>importarGeocercasMLPDesdeKml</code>) o a mano: nombre, zona, límite km/h, tipo y coordenadas.');
-  if (!r.puntosLeidos && !r.alertasOrvis) msgs.push('<span style="color:var(--text-3)">ⓘ <b>Sin alertas MLP en el período.</b> Los excesos MLP llegan desde las notificaciones de Orvis por geocerca (MLP 20 a 120 km/h) a la hoja «Excesos de velocidad» del Unificador.</span>');
-  if (r.ultimaRecepcion && r.ultimaRecepcion.en) {
-    const u = r.ultimaRecepcion, d = new Date(u.en), min = Math.round((Date.now() - d) / 60000);
-    msgs.push('<span style="color:var(--text-3)">' + (min > 15 ? '⚠️ ' : '📡 ') + 'Última posición recibida de GPS Chile: <b>' +
-      d.toLocaleString('es-CL') + '</b> (hace ' + (min < 60 ? min + ' min' : Math.round(min / 60) + ' h') + ')' +
-      (u.r && u.r.ignorados ? ' · ' + u.r.ignorados + ' posiciones de otras patentes ignoradas' : '') + '</span>');
-  }
-  if (r.geocercasReconstruidas) msgs.push('<span style="color:var(--text-3)">ⓘ <b>Medición aproximada.</b> ' +
+  if (!r.alertasOrvis) msgs.push('<span style="color:var(--text-3)">ⓘ <b>Sin alertas MLP en el período.</b> Los excesos MLP llegan desde las notificaciones de Orvis por geocerca (MLP 20 a 120 km/h) a la hoja «Excesos de velocidad» del Unificador.</span>');
+  if (r.geocercasReconstruidas) msgs.push('<span style="color:var(--text-3)">ⓘ <b>Mapa aproximado.</b> ' +
     (r.geocercasReconstruidas === mlpData.geocercas.length ? 'Las ' + r.geocercasReconstruidas + ' geocercas' : r.geocercasReconstruidas + ' de las ' + mlpData.geocercas.length + ' geocercas') +
-    ' fueron reconstruidas por On Street desde el PDF de Skynav V1.5 (error de calce de 2 a 27 m) y no incluyen los tramos de 100 km/h. No reemplazan el archivo oficial de GPS Chile / Skynav.</span>');
+    ' del mapa fueron reconstruidas por On Street desde el PDF de Skynav V1.5 (error de calce de 2 a 27 m) y no incluyen los tramos de 100 km/h. Solo sirven para ubicar las alertas; el exceso lo determina Orvis.</span>');
   aviso.style.display = msgs.length ? '' : 'none';
   aviso.innerHTML = msgs.map(m => '<div style="font-size:13px;line-height:1.5;margin:2px 0">' + m + '</div>').join('');
 
@@ -2137,7 +2131,7 @@ function mlpRender() {
   const int = lista.filter(x => mlpZona_(x.zona) === 'Interior').length;
   const max = lista.reduce((a, x) => (!a || x.exc > a.exc) ? x : a, null);
   document.getElementById('mlpKpiTotal').textContent = lista.length;
-  document.getElementById('mlpKpiTotalSub').textContent = 'últimos ' + r.dias + ' días · ' + (r.puntosLeidos ? r.puntosDentro.toLocaleString('es-CL') + ' puntos dentro de geocercas' : r.alertasOrvis + (r.alertasOrvis === 1 ? ' alerta Orvis' : ' alertas Orvis'));
+  document.getElementById('mlpKpiTotalSub').textContent = 'últimos ' + r.dias + ' días · alertas Orvis del Unificador';
   document.getElementById('mlpKpiMax').textContent = max ? '+' + max.exc + ' km/h' : '—';
   document.getElementById('mlpKpiMaxSub').textContent = max ? max.velMax + (max.maxOp != null ? ' con máximo ' + max.maxOp : ' en ' + max.lim) + ' · ' + max.geocerca : 'sin excesos';
   document.getElementById('mlpKpiExt').textContent = ext;
@@ -2152,22 +2146,22 @@ function mlpRender() {
       (mlpZona_(x.zona) ? ' · Zona ' + mlpZona_(x.zona).toLowerCase() : '') + '</div></div>' +
       '<div class="v"><b>+' + x.exc + ' km/h</b><span>' + x.velMax + (x.maxOp != null ? ' · máx. ' + x.maxOp + ' (zona ' + x.lim + ')' : ' en ' + x.lim) + '</span></div></div>';
   }).join('') : '<div class="empty-msg" style="padding:24px;text-align:center;color:var(--text-3)">' +
-    ((r.puntosLeidos || r.alertasOrvis) && mlpData.geocercas.length ? 'Sin excesos dentro de las geocercas MLP con estos filtros.' : 'Sin datos para medir todavía.') + '</div>';
+    (r.alertasOrvis ? 'Sin excesos MLP con estos filtros.' : 'Sin alertas MLP en el período.') + '</div>';
 
   // Tabla por geocerca
   const zona = document.getElementById('mlpFiltZona').value;
   const geos = mlpData.geocercas.filter(g => (!zona || mlpZona_(g.zona) === zona))
-    .sort((a, b) => b.excesos - a.excesos || b.puntos - a.puntos);
+    .sort((a, b) => b.excesos - a.excesos || b.velMax - a.velMax);
+  const sinGeo = lista.filter(x => !x.gid).length;
   document.getElementById('mlpGeoSub').textContent = '· ' + geos.length + ' geocercas' +
-    (r.puntosFuera ? ' · ' + r.puntosFuera.toLocaleString('es-CL') + ' puntos fuera de geocercas (no se miden)' : '');
+    (sinGeo ? ' · ' + sinGeo + (sinGeo === 1 ? ' alerta sin geocerca reconocida en el mapa' : ' alertas sin geocerca reconocida en el mapa') : '');
   document.getElementById('mlpTablaGeo').innerHTML = geos.length ?
-    '<tr><th>Geocerca</th><th>Zona</th><th>Límite</th><th class="n">Puntos</th><th class="n">Excesos</th><th class="n">Vel. máx.</th></tr>' +
+    '<tr><th>Geocerca</th><th>Zona</th><th>Límite</th><th class="n">Excesos</th><th class="n">Vel. máx.</th></tr>' +
     geos.map(g => '<tr><td>' + exEsc(g.nombre) + (g.sector ? '<div style="font-size:11.5px;color:var(--text-3)">' + exEsc(g.sector) + '</div>' : '') + '</td>' +
       '<td>' + exEsc(mlpZona_(g.zona) || g.zona) + '</td>' +
       '<td><span class="mlp-lim" style="background:' + mlpColor_(g.lim) + '">' + g.lim + '</span></td>' +
-      '<td class="n">' + g.puntos.toLocaleString('es-CL') + '</td>' +
       '<td class="n" style="' + (g.excesos ? 'color:var(--danger-fg);font-weight:600' : '') + '">' + g.excesos + '</td>' +
-      '<td class="n">' + (g.puntos ? g.velMax + ' km/h' : '—') + '</td></tr>').join('')
+      '<td class="n">' + (g.excesos ? g.velMax + ' km/h' : '—') + '</td></tr>').join('')
     : '<tr><td style="color:var(--text-3)">Sin geocercas cargadas.</td></tr>';
 
   mlpRenderMapa_(lista);
