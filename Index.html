@@ -1772,6 +1772,11 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
 
     <!-- ===== Estadísticas de excesos (dentro de Excesos) ===== -->
     <div id="exSecEst" style="display:none">
+    <div class="inf-franja">
+      <div class="inf-franja-txt"><b>📨 Informes de excesos para enviar</b>Saca o envía el informe cuando quieras (mañana, tarde o cuando lo pidan), con vista previa y correos editables.</div>
+      <button type="button" class="inf-btn-dest" onclick="infAbrir('diario')" title="Excesos de hoy por conductor y vehículo, mañana y tarde, vs día anterior">📄 Informe diario</button>
+      <button type="button" class="inf-btn-dest sec" onclick="infAbrir('detallado')" title="Evolución semanal o mensual">📊 Informe detallado</button>
+    </div>
     <div class="panel est-barra-sup" style="margin-bottom:14px">
       <div class="filter-row" style="margin-bottom:0">
         <span class="ex-vista est-tabs">
@@ -7140,5 +7145,162 @@ function exalProbar() {
     </div>
   </div>
 </div>
+<!-- ===== INFORME DE EXCESOS (botones "Informe diario" / "Informe detallado" de la pestaña Excesos) ===== -->
+<style>
+.inf-franja{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:rgba(251,90,7,.08);border:1px solid rgba(251,90,7,.45);border-left:5px solid #fb5a07;border-radius:10px;padding:12px 16px;margin-bottom:14px}
+.inf-franja-txt{flex:1;min-width:220px;font-size:13px;color:var(--text-2);line-height:1.4}
+.inf-franja-txt b{display:block;font-size:15px;color:var(--text)}
+.inf-btn-dest{font-size:14px;padding:9px 18px;border-radius:8px;border:2px solid #fb5a07;background:#fb5a07;color:#fff;font-weight:700;cursor:pointer;font-family:inherit;box-shadow:0 2px 6px rgba(251,90,7,.3)}
+.inf-btn-dest:hover{background:#e14f04;border-color:#e14f04}
+.inf-btn-dest.sec{background:var(--surface);color:#fb5a07;box-shadow:none}
+.inf-btn-dest.sec:hover{background:rgba(251,90,7,.1)}
+.inf-fondo{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9000;display:none;align-items:center;justify-content:center;padding:16px}
+.inf-fondo.abierto{display:flex}
+.inf-caja{background:var(--surface);color:var(--text);border-radius:12px;width:min(820px,100%);max-height:94vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.35);overflow:hidden}
+.inf-cab{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:0.5px solid var(--border-2)}
+.inf-cab h3{margin:0;font-size:16px;flex:1}
+.inf-x{border:none;background:none;font-size:22px;line-height:1;cursor:pointer;color:var(--text-2)}
+.inf-cuerpo{padding:12px 18px;display:flex;flex-direction:column;gap:10px;overflow:auto}
+.inf-fila{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
+.inf-fila>label{color:var(--text-2);min-width:62px}
+.inf-correos{flex:1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:0.5px solid var(--border-2);border-radius:8px;padding:6px 8px;min-height:36px;background:var(--surface)}
+.inf-correo{display:inline-flex;align-items:center;gap:4px;background:var(--info-bg);color:var(--info-fg);border-radius:12px;padding:3px 6px 3px 10px;font-size:12px}
+.inf-correo button{border:none;background:none;color:inherit;cursor:pointer;font-size:14px;line-height:1;padding:0 2px}
+.inf-correos input{border:none;outline:none;flex:1;min-width:180px;font-size:13px;font-family:inherit;background:transparent;color:var(--text)}
+.inf-vista{border:0.5px solid var(--border-2);border-radius:8px;background:#f1f5f9;height:58vh;position:relative}
+.inf-vista iframe{width:100%;height:100%;border:0;border-radius:8px}
+.inf-vista .inf-cargando{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--text-2);font-size:13px;text-align:center;padding:20px}
+.inf-pie{display:flex;align-items:center;gap:10px;padding:12px 18px;border-top:0.5px solid var(--border-2)}
+.inf-estado{flex:1;font-size:13px;color:var(--text-2)}
+.inf-estado.ok{color:var(--ok-fg,#0F6E56);font-weight:600}
+.inf-estado.error{color:var(--danger-fg,#A32D2D);font-weight:600}
+.inf-enviar{font-size:13px;padding:7px 16px;border-radius:6px;border:none;background:#fb5a07;color:#fff;font-weight:700;cursor:pointer;font-family:inherit}
+.inf-enviar:disabled{opacity:.5;cursor:default}
+@media (max-width:640px){.inf-btn-dest{flex:1}.inf-vista{height:50vh}}
+</style>
+<div class="inf-fondo" id="infModal" onclick="if(event.target===this)infCerrar()">
+  <div class="inf-caja" role="dialog" aria-modal="true" aria-labelledby="infTitulo">
+    <div class="inf-cab"><h3 id="infTitulo">Informe de excesos</h3><button type="button" class="inf-x" onclick="infCerrar()" aria-label="Cerrar">×</button></div>
+    <div class="inf-cuerpo">
+      <div class="inf-fila" id="infFilaPeriodo" style="display:none">
+        <label>Período</label>
+        <span class="ex-vista">
+          <button type="button" data-t="semana" onclick="infElegirTipo('semana')">Semanal (últimos 7 días)</button>
+          <button type="button" data-t="mes" onclick="infElegirTipo('mes')">Mensual (mes en curso)</button>
+        </span>
+      </div>
+      <div class="inf-fila">
+        <label for="infNuevo">Enviar a</label>
+        <div class="inf-correos" onclick="document.getElementById('infNuevo').focus()">
+          <span id="infChips"></span>
+          <input id="infNuevo" type="email" placeholder="Agregar correo y Enter" onkeydown="infTecla(event)" onblur="infAgregar(this.value)">
+        </div>
+      </div>
+      <div class="inf-vista"><div class="inf-cargando" id="infCargando">Preparando vista previa…</div><iframe id="infFrame" title="Vista previa del informe" sandbox=""></iframe></div>
+    </div>
+    <div class="inf-pie">
+      <span class="inf-estado" id="infEstado"></span>
+      <button type="button" class="btn-refresh" onclick="infCerrar()">Cerrar</button>
+      <button type="button" class="inf-enviar" id="infBtnEnviar" onclick="infEnviar()">Enviar informe</button>
+    </div>
+  </div>
+</div>
+<script>
+// tipo: 'diario' | 'semana' | 'mes'
+let infTipo = 'diario', infDest = null, infPedido = 0;
+function infLlamar_(fn, source, params) {
+  return new Promise(function(resolve, reject) {
+    if (IS_GAS) google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](params);
+    // el envío no se reintenta solo (un reintento automático podría mandar el correo dos veces)
+    else authFetch(source, params, source === 'informe_excesos_enviar').then(resolve).catch(reject);
+  });
+}
+function infEsc_(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function infAbrir(cual) {
+  infTipo = cual === 'detallado' ? 'semana' : 'diario';
+  document.getElementById('infTitulo').textContent = cual === 'detallado' ? '📊 Informe detallado (evolución)' : '📄 Informe diario';
+  document.getElementById('infFilaPeriodo').style.display = cual === 'detallado' ? '' : 'none';
+  infEstado_('', '');
+  document.getElementById('infModal').classList.add('abierto');
+  if (!infDest) {
+    infDest = [];
+    infPintarChips_();
+    infLlamar_('getInformeExcesosConfig', 'informe_excesos_config', { token: sessionToken || null })
+      .then(function(r) { if (r && r.destinatarios) { infDest = r.destinatarios.slice(); infPintarChips_(); } })
+      .catch(function() {});
+  } else infPintarChips_();
+  infElegirTipo(infTipo);
+}
+function infCerrar() { document.getElementById('infModal').classList.remove('abierto'); infPedido++; }
+function infElegirTipo(t) {
+  infTipo = t;
+  document.querySelectorAll('#infFilaPeriodo button').forEach(function(b) { b.classList.toggle('active', b.getAttribute('data-t') === t); });
+  infCargarVista_();
+}
+function infCargarVista_() {
+  const n = ++infPedido;
+  const carg = document.getElementById('infCargando');
+  // marco nuevo en cada vista previa (cambiar srcdoc dos veces seguidas a veces no se redibuja)
+  const viejo = document.getElementById('infFrame'), fr = document.createElement('iframe');
+  fr.id = 'infFrame'; fr.title = 'Vista previa del informe'; fr.setAttribute('sandbox', '');
+  viejo.parentNode.replaceChild(fr, viejo);
+  carg.style.display = ''; carg.textContent = 'Preparando vista previa con los datos de este momento…';
+  infLlamar_('getInformeExcesosVista', 'informe_excesos_vista', { token: sessionToken || null, tipo: infTipo })
+    .then(function(r) {
+      if (n !== infPedido) return;
+      if (!r || r.error) { carg.textContent = 'No se pudo preparar la vista previa: ' + ((r && r.error) || 'sin respuesta'); return; }
+      const f = document.getElementById('infFrame'); f.srcdoc = r.html; carg.style.display = 'none';
+      infEstado_('Asunto: ' + r.asunto, '');
+    })
+    .catch(function(e) { if (n === infPedido) carg.textContent = 'No se pudo preparar la vista previa: ' + (e && e.message || e); });
+}
+function infPintarChips_() {
+  document.getElementById('infChips').innerHTML = (infDest || []).map(function(c, k) {
+    return '<span class="inf-correo">' + infEsc_(c) + '<button type="button" onclick="event.stopPropagation();infQuitar(' + k + ')" aria-label="Quitar ' + infEsc_(c) + '">×</button></span>';
+  }).join('');
+  document.getElementById('infBtnEnviar').disabled = !(infDest && infDest.length);
+}
+function infAgregar(txt) {
+  const nuevos = String(txt || '').split(/[\s,;]+/).map(function(s) { return s.trim().toLowerCase(); }).filter(Boolean);
+  let malos = [];
+  nuevos.forEach(function(c) {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c)) malos.push(c);
+    else if (infDest.indexOf(c) < 0) infDest.push(c);
+  });
+  document.getElementById('infNuevo').value = malos.join(' ');
+  if (malos.length) infEstado_('Correo no válido: ' + malos.join(', '), 'error');
+  infPintarChips_();
+}
+function infQuitar(k) { infDest.splice(k, 1); infPintarChips_(); }
+function infTecla(ev) {
+  if (ev.key === 'Enter' || ev.key === ',' || ev.key === ';') { ev.preventDefault(); infAgregar(ev.target.value); }
+  else if (ev.key === 'Backspace' && !ev.target.value && infDest.length) { infDest.pop(); infPintarChips_(); }
+}
+function infEstado_(t, clase) { const el = document.getElementById('infEstado'); el.textContent = t; el.className = 'inf-estado' + (clase ? ' ' + clase : ''); }
+function infEnviar() {
+  infAgregar(document.getElementById('infNuevo').value);
+  if (!infDest.length) return infEstado_('Agrega al menos un correo.', 'error');
+  const btn = document.getElementById('infBtnEnviar');
+  // Doble clic de seguridad: el primero pide confirmar, el segundo envía (sin ventanas del navegador)
+  if (!btn.dataset.confirmar) {
+    btn.dataset.confirmar = '1';
+    btn.textContent = 'Confirmar envío a ' + infDest.length + ' correo' + (infDest.length === 1 ? '' : 's');
+    infEstado_('Revisa los correos y vuelve a apretar para enviar.', '');
+    clearTimeout(infEnviar._t);
+    infEnviar._t = setTimeout(function() { delete btn.dataset.confirmar; btn.textContent = 'Enviar informe'; }, 6000);
+    return;
+  }
+  clearTimeout(infEnviar._t); delete btn.dataset.confirmar;
+  btn.disabled = true; btn.textContent = 'Enviando…'; infEstado_('', '');
+  infLlamar_('enviarInformeExcesos', 'informe_excesos_enviar', { token: sessionToken || null, tipo: infTipo, destinatarios: infDest.join(',') })
+    .then(function(r) {
+      if (!r || r.error) infEstado_('No se envió: ' + ((r && r.error) || 'sin respuesta'), 'error');
+      else infEstado_('✓ Enviado a ' + r.enviadoA.length + ' correo' + (r.enviadoA.length === 1 ? '' : 's') + ' (' + new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ')', 'ok');
+    })
+    .catch(function(e) { infEstado_('No se envió: ' + (e && e.message || e), 'error'); })
+    .then(function() { btn.disabled = !infDest.length; btn.textContent = 'Enviar informe'; });
+}
+document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && document.getElementById('infModal').classList.contains('abierto')) infCerrar(); });
+</script>
 </body>
 </html>

@@ -255,6 +255,15 @@ function doGet(e) {
     } else if (source === 'excesos_nuevos') {
       result = getExcesosNuevos({ token: params.token || null });
 
+    } else if (source === 'informe_excesos_config') {
+      result = getInformeExcesosConfig({ token: params.token || null });
+
+    } else if (source === 'informe_excesos_vista') {
+      result = getInformeExcesosVista({ token: params.token || null, tipo: params.tipo || '' });
+
+    } else if (source === 'informe_excesos_enviar') {
+      result = enviarInformeExcesos({ token: params.token || null, tipo: params.tipo || '', destinatarios: params.destinatarios || '' });
+
     } else if (source === 'excesos_mlp') {
       result = getExcesosMLP({ token: params.token || null, dias: params.dias || '' });
 
