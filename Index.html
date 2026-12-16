@@ -7176,7 +7176,15 @@ function exalProbar() {
 .inf-estado.error{color:var(--danger-fg,#A32D2D);font-weight:600}
 .inf-enviar{font-size:13px;padding:7px 16px;border-radius:6px;border:none;background:#fb5a07;color:#fff;font-weight:700;cursor:pointer;font-family:inherit}
 .inf-enviar:disabled{opacity:.5;cursor:default}
-@media (max-width:640px){.inf-btn-dest{flex:1}.inf-vista{height:50vh}}
+.inf-img{position:absolute;inset:0;display:none;flex-direction:column;background:var(--surface);border-radius:8px}
+.inf-img.abierto{display:flex}
+.inf-img-barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border-bottom:0.5px solid var(--border-2)}
+.inf-img-barra .inf-ayuda{flex:1;min-width:200px;font-size:12px;color:var(--text-2)}
+.inf-img-scroll{flex:1;overflow:auto;background:#f1f5f9;padding:8px;text-align:center}
+.inf-img-scroll img{max-width:100%;height:auto;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+.inf-wsp{font-size:13px;padding:7px 14px;border-radius:6px;border:none;background:#25D366;color:#fff;font-weight:700;cursor:pointer;font-family:inherit}
+.inf-wsp:disabled{opacity:.5;cursor:default}
+@media (max-width:640px){.inf-btn-dest{flex:1}.inf-vista{height:50vh}.inf-pie{flex-wrap:wrap}.inf-estado{flex-basis:100%}}
 </style>
 <div class="inf-fondo" id="infModal" onclick="if(event.target===this)infCerrar()">
   <div class="inf-caja" role="dialog" aria-modal="true" aria-labelledby="infTitulo">
@@ -7196,10 +7204,21 @@ function exalProbar() {
           <input id="infNuevo" type="email" placeholder="Agregar correo y Enter" onkeydown="infTecla(event)" onblur="infAgregar(this.value)">
         </div>
       </div>
-      <div class="inf-vista"><div class="inf-cargando" id="infCargando">Preparando vista previa…</div><iframe id="infFrame" title="Vista previa del informe" sandbox=""></iframe></div>
+      <div class="inf-vista"><div class="inf-cargando" id="infCargando">Preparando vista previa…</div><iframe id="infFrame" title="Vista previa del informe" sandbox=""></iframe>
+        <div class="inf-img" id="infImg">
+          <div class="inf-img-barra">
+            <button type="button" class="btn-refresh" onclick="infImgVolver()">← Volver</button>
+            <span class="inf-ayuda" id="infImgAyuda">En el celular también puedes mantener presionada la imagen para guardarla o compartirla.</span>
+            <button type="button" class="btn-refresh" id="infImgCopiar" onclick="infImgCopiar()">📋 Copiar</button>
+            <button type="button" class="btn-refresh" onclick="infImgDescargar()">⬇️ Descargar</button>
+            <button type="button" class="inf-wsp" id="infImgCompartir" onclick="infImgCompartir()" style="display:none">Compartir</button>
+          </div>
+          <div class="inf-img-scroll"><img id="infImgTag" alt="Informe como imagen"></div>
+        </div></div>
     </div>
     <div class="inf-pie">
       <span class="inf-estado" id="infEstado"></span>
+      <button type="button" class="inf-wsp" id="infBtnImagen" onclick="infImagen()" title="Convierte el informe en una imagen para enviarla por WhatsApp">🖼️ Imagen para WhatsApp</button>
       <button type="button" class="btn-refresh" onclick="infCerrar()">Cerrar</button>
       <button type="button" class="inf-enviar" id="infBtnEnviar" onclick="infEnviar()">Enviar informe</button>
     </div>
@@ -7207,7 +7226,7 @@ function exalProbar() {
 </div>
 <script>
 // tipo: 'diario' | 'semana' | 'mes'
-let infTipo = 'diario', infDest = null, infPedido = 0;
+let infTipo = 'diario', infDest = null, infPedido = 0, infUltimo = null, infImgBlob = null;
 function infLlamar_(fn, source, params) {
   return new Promise(function(resolve, reject) {
     if (IS_GAS) google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](params);
@@ -7245,11 +7264,13 @@ function infCargarVista_() {
   fr.id = 'infFrame'; fr.title = 'Vista previa del informe'; fr.setAttribute('sandbox', '');
   viejo.parentNode.replaceChild(fr, viejo);
   carg.style.display = ''; carg.textContent = 'Preparando vista previa con los datos de este momento…';
+  infUltimo = null; infImgVolver();
   infLlamar_('getInformeExcesosVista', 'informe_excesos_vista', { token: sessionToken || null, tipo: infTipo })
     .then(function(r) {
       if (n !== infPedido) return;
       if (!r || r.error) { carg.textContent = 'No se pudo preparar la vista previa: ' + ((r && r.error) || 'sin respuesta'); return; }
       const f = document.getElementById('infFrame'); f.srcdoc = r.html; carg.style.display = 'none';
+      infUltimo = { html: r.html, asunto: r.asunto, tipo: infTipo };
       infEstado_('Asunto: ' + r.asunto, '');
     })
     .catch(function(e) { if (n === infPedido) carg.textContent = 'No se pudo preparar la vista previa: ' + (e && e.message || e); });
@@ -7299,6 +7320,77 @@ function infEnviar() {
     })
     .catch(function(e) { infEstado_('No se envió: ' + (e && e.message || e), 'error'); })
     .then(function() { btn.disabled = !infDest.length; btn.textContent = 'Enviar informe'; });
+}
+// ---------- Informe como imagen (para WhatsApp) ----------
+// Se dibuja el mismo HTML del informe fuera de pantalla y se convierte en PNG con html2canvas.
+function infCargarLib_() {
+  if (window.html2canvas) return Promise.resolve();
+  return new Promise(function(ok, mal) {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+    sc.onload = ok; sc.onerror = function() { mal(new Error('no se pudo cargar el generador de imágenes')); };
+    document.head.appendChild(sc);
+  });
+}
+function infNombreImagen_() {
+  const d = new Date(), z = function(n) { return ('0' + n).slice(-2); };
+  const t = !infUltimo ? 'informe' : infUltimo.tipo === 'diario' ? 'diario' : infUltimo.tipo === 'mes' ? 'mensual' : 'semanal';
+  return 'excesos-' + t + '-' + z(d.getDate()) + '-' + z(d.getMonth() + 1) + '-' + z(d.getHours()) + z(d.getMinutes()) + '.png';
+}
+function infImagen() {
+  if (!infUltimo) return infEstado_('Espera a que cargue la vista previa.', 'error');
+  const btn = document.getElementById('infBtnImagen');
+  btn.disabled = true; btn.textContent = 'Generando imagen…'; infEstado_('', '');
+  let cont = null;
+  infCargarLib_().then(function() {
+    const doc = new DOMParser().parseFromString(infUltimo.html, 'text/html');
+    cont = document.createElement('div');
+    cont.style.cssText = 'position:fixed;left:-10000px;top:0;width:720px;background:#f1f5f9;z-index:-1';
+    cont.innerHTML = doc.body.innerHTML;
+    document.body.appendChild(cont);
+    return Promise.all(Array.prototype.map.call(cont.querySelectorAll('img'), function(i) {
+      return i.complete ? null : new Promise(function(r) { i.onload = i.onerror = r; });
+    }));
+  }).then(function() {
+    return window.html2canvas(cont, { scale: 2, backgroundColor: '#f1f5f9', logging: false, useCORS: true });
+  }).then(function(canvas) {
+    document.getElementById('infImgTag').src = canvas.toDataURL('image/png');
+    return new Promise(function(r) { canvas.toBlob(r, 'image/png'); });
+  }).then(function(blob) {
+    infImgBlob = blob;
+    let puede = false;
+    try { puede = !!(navigator.canShare && navigator.canShare({ files: [new File([blob], infNombreImagen_(), { type: 'image/png' })] })); } catch (e) {}
+    document.getElementById('infImgCompartir').style.display = puede ? '' : 'none';
+    document.getElementById('infImgCopiar').style.display = (navigator.clipboard && window.ClipboardItem) ? '' : 'none';
+    document.getElementById('infImg').classList.add('abierto');
+    infEstado_('Imagen lista: descárgala, cópiala o compártela por WhatsApp.', 'ok');
+  }).catch(function(e) {
+    infEstado_('No se pudo generar la imagen: ' + (e && e.message || e), 'error');
+  }).then(function() {
+    if (cont) cont.remove();
+    btn.disabled = false; btn.textContent = '🖼️ Imagen para WhatsApp';
+  });
+}
+function infImgVolver() { const el = document.getElementById('infImg'); if (el) el.classList.remove('abierto'); }
+function infImgDescargar() {
+  if (!infImgBlob) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(infImgBlob); a.download = infNombreImagen_();
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function() { URL.revokeObjectURL(a.href); }, 10000);
+  infEstado_('Descargando ' + a.download + '. Si no se descarga, haz clic derecho en la imagen → «Guardar imagen como».', 'ok');
+}
+function infImgCopiar() {
+  if (!infImgBlob) return;
+  navigator.clipboard.write([new ClipboardItem({ 'image/png': infImgBlob })])
+    .then(function() { infEstado_('✓ Imagen copiada: pégala en WhatsApp con Ctrl+V.', 'ok'); })
+    .catch(function() { infEstado_('Este navegador no deja copiar aquí: haz clic derecho en la imagen → «Copiar imagen», o usa Descargar.', 'error'); });
+}
+function infImgCompartir() {
+  if (!infImgBlob) return;
+  const f = new File([infImgBlob], infNombreImagen_(), { type: 'image/png' });
+  navigator.share({ files: [f], title: infUltimo ? infUltimo.asunto : 'Informe de excesos' })
+    .catch(function(e) { if (e && e.name !== 'AbortError') infEstado_('No se pudo compartir: usa Descargar o mantén presionada la imagen.', 'error'); });
 }
 document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && document.getElementById('infModal').classList.contains('abierto')) infCerrar(); });
 </script>
