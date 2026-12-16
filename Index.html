@@ -7337,6 +7337,21 @@ function infNombreImagen_() {
   const t = !infUltimo ? 'informe' : infUltimo.tipo === 'diario' ? 'diario' : infUltimo.tipo === 'mes' ? 'mensual' : 'semanal';
   return 'excesos-' + t + '-' + z(d.getDate()) + '-' + z(d.getMonth() + 1) + '-' + z(d.getHours()) + z(d.getMinutes()) + '.png';
 }
+// La imagen lleva solo lo esencial: encabezado, cifras, frase de resumen y gráficos.
+// Se quitan las tablas de detalle, notas, conclusiones y el pie (el correo sí va completo).
+function infSoloResumen_(raiz) {
+  const cuerpo = raiz.querySelector('td[style*="padding:12px 20px 24px"]');
+  if (!cuerpo) return;
+  const conImg = function(el) { return !!el && (el.tagName === 'IMG' || !!el.querySelector('img')); };
+  const hijos = Array.prototype.slice.call(cuerpo.children);
+  hijos.forEach(function(el, k) {
+    const st = el.getAttribute('style') || '';
+    const esCifras = el.tagName === 'TABLE' && el.getAttribute('cellspacing') === '8';
+    const esFrase = el.tagName === 'P' && /font-size:14px/.test(st);
+    const esTitulo = el.tagName === 'H2' && conImg(hijos[k + 1]);
+    if (!(esCifras || esFrase || esTitulo || conImg(el))) el.remove();
+  });
+}
 function infImagen() {
   if (!infUltimo) return infEstado_('Espera a que cargue la vista previa.', 'error');
   const btn = document.getElementById('infBtnImagen');
@@ -7347,6 +7362,7 @@ function infImagen() {
     cont = document.createElement('div');
     cont.style.cssText = 'position:fixed;left:-10000px;top:0;width:720px;background:#f1f5f9;z-index:-1';
     cont.innerHTML = doc.body.innerHTML;
+    infSoloResumen_(cont);
     document.body.appendChild(cont);
     return Promise.all(Array.prototype.map.call(cont.querySelectorAll('img'), function(i) {
       return i.complete ? null : new Promise(function(r) { i.onload = i.onerror = r; });
