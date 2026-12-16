@@ -5,6 +5,8 @@
 // dashboard) y arma dos tipos de correo HTML:
 //   • INFORME DIARIO: cuántos excesos hubo hoy, de qué conductor y vehículo y cuántas veces,
 //     mañana / tarde, y variación % respecto del día anterior a la misma hora.
+// Los dos informes cuentan SOLO los excesos validados (los por revisar y desestimados no se
+// muestran) y los presentan simplemente como «excesos de velocidad».
 //   • INFORME DETALLADO: evolución semanal o mensual comparada con el período anterior,
 //     conclusiones y gráficos por día, conductor, tipo de vía y hora.
 // Los gráficos son imágenes PNG generadas por Google (servicio Charts), así se ven
@@ -141,12 +143,12 @@ function infCalcular_(excesos, hoy, periodo) {
 }
 
 // ---------- Cálculo del INFORME DIARIO ----------
-// «Exceso» = alerta validada o por revisar (las desestimadas no son excesos reales).
+// «Exceso» = alerta VALIDADA. Las por revisar y las desestimadas no se cuentan ni se muestran.
 // Mañana = antes de las 12:00; tarde = desde las 12:00.
 // corte 'HH:mm': hora en que se saca el informe; se compara con el día anterior hasta esa misma hora.
 const INF_MEDIODIA = 12;
 function infCalcularDiario_(excesos, hoy, corte) {
-  const esExc = function(e) { return e.estado !== 'des'; };
+  const esExc = function(e) { return e.estado === 'val'; };
   const tramo = function(e) { return e.hora != null && e.hora < INF_MEDIODIA ? 'man' : 'tar'; };
   const hoyL = excesos.filter(function(e) { return e.dia === hoy; });
   // día anterior con operación (si ayer fue domingo o feriado sin alertas, se usa el último día con alertas)
@@ -195,37 +197,22 @@ function infEtiquetaPer_(c) { return c.periodo === 'mes' ? 'Mes en curso' : 'Úl
 function infEtiquetaAnt_(c) { return c.periodo === 'mes' ? 'Mismo tramo mes anterior' : '7 días previos'; }
 function infUno_(x) { return x == null ? '—' : (Math.round(x * 10) / 10).toString().replace('.', ','); }
 
-function infFraseHoy_(c) {
-  const r = c.rHoy;
-  if (!r.total) return 'Hoy no se han registrado alertas de exceso.';
-  let t = 'Hoy van <b>' + r.total + ' alertas</b> del GPS: <b style="color:' + INF_COLORES.val + '">' + r.val + ' validadas</b>, ' + r.des + ' desestimadas' +
-    (r.pen ? ' y <b style="color:' + INF_COLORES.pen + '">' + r.pen + ' por revisar</b>' : '') + '.';
-  if (c.promDia != null) {
-    const dif = r.val - c.promDia;
-    t += ' El promedio diario ' + (c.periodo === 'mes' ? 'del mes' : 'de la semana') + ' es <b>' + infUno_(c.promDia) + '</b> validados, así que hoy está ' +
-      (Math.abs(dif) < 0.5 ? '<b>en el promedio</b>' : '<b>' + (dif > 0 ? 'sobre' : 'bajo') + ' el promedio</b>') + '.';
-  }
-  if (r.pen) t += ' Las cifras de hoy pueden cambiar cuando se revisen las alertas pendientes.';
-  return t;
-}
-
 function infConclusiones_(c) {
   const r = c.rPer, a = c.rAnt, out = [];
   const pct = function(x, y) { return y ? Math.round(x * 100 / y) : 0; };
   const v = a.val ? Math.round((r.val - a.val) * 100 / a.val) : null;
-  out.push((c.periodo === 'mes' ? 'En lo que va del mes' : 'En los últimos 7 días') + ' hay <b>' + r.val + ' excesos validados</b>' +
+  out.push((c.periodo === 'mes' ? 'En lo que va del mes' : 'En los últimos 7 días') + ' hay <b>' + r.val + ' excesos de velocidad</b>' +
     (v == null ? '' : v === 0 ? ', igual que ' + (c.periodo === 'mes' ? 'en el mismo tramo del mes anterior' : 'en los 7 días previos') + ' (' + a.val + ')' :
       ', un <b>' + Math.abs(v) + '% ' + (v > 0 ? 'más' : 'menos') + '</b> que ' + (c.periodo === 'mes' ? 'en el mismo tramo del mes anterior' : 'en los 7 días previos') + ' (' + a.val + ')') + '.');
-  if (r.total) out.push('El <b>' + pct(r.val, r.total) + '%</b> de las alertas del GPS terminó como exceso real; el resto se desestimó en la revisión' + (r.pen ? ' (quedan <b>' + r.pen + ' por revisar</b>)' : '') + '.');
   const top3 = c.ranking.filter(function(x) { return !/^sin asignaci/i.test(x.nombre); }).slice(0, 3);
   if (top3.length && r.val) {
     const suma = top3.reduce(function(s, x) { return s + x.val; }, 0);
-    out.push('<b>' + infEsc_(top3[0].nombre) + '</b> encabeza ' + (c.periodo === 'mes' ? 'el mes' : 'la semana') + ' con ' + top3[0].val + ' validados; los ' + top3.length + ' primeros conductores suman el <b>' + pct(suma, r.val) + '%</b> del total.');
+    out.push('<b>' + infEsc_(top3[0].nombre) + '</b> encabeza ' + (c.periodo === 'mes' ? 'el mes' : 'la semana') + ' con ' + top3[0].val + ' excesos; los ' + top3.length + ' primeros conductores suman el <b>' + pct(suma, r.val) + '%</b> del total.');
   }
   const sinAsig = c.ranking.filter(function(x) { return /^sin asignaci/i.test(x.nombre); })[0];
-  if (sinAsig) out.push('<b>' + sinAsig.val + '</b> excesos validados no tienen conductor asignado (' + pct(sinAsig.val, r.val) + '%).');
+  if (sinAsig) out.push('<b>' + sinAsig.val + '</b> excesos no tienen conductor asignado (' + pct(sinAsig.val, r.val) + '%).');
   const zs = Object.keys(c.zonas).sort(function(x, y) { return c.zonas[y] - c.zonas[x]; });
-  if (zs.length) out.push('La mayoría ocurre en <b>' + zs[0].toLowerCase().replace(/ \(.*\)/, '') + '</b>: ' + pct(c.zonas[zs[0]], r.val) + '% de los validados.');
+  if (zs.length) out.push('La mayoría ocurre en <b>' + zs[0].toLowerCase().replace(/ \(.*\)/, '') + '</b>: ' + pct(c.zonas[zs[0]], r.val) + '% del total.');
   let mejor = 0, franja = null;
   for (let h = 0; h < 24; h += 3) { const n = c.porHora[h] + c.porHora[h + 1] + c.porHora[h + 2]; if (n > mejor) { mejor = n; franja = h; } }
   if (franja != null) out.push('La franja con más excesos es <b>' + ('0' + franja).slice(-2) + ':00–' + ('0' + (franja + 3)).slice(-2) + ':00</b> (' + pct(mejor, r.val) + '%).');
@@ -251,21 +238,21 @@ function infGraficos_(c, tipo) {
     }
     return img;
   }
-  // 1) Evolución diaria: validadas vs desestimadas/por revisar (barras apiladas)
+  // 1) Evolución diaria de excesos de velocidad
   dt = Charts.newDataTable().addColumn(Charts.ColumnType.STRING, 'Día')
-    .addColumn(Charts.ColumnType.NUMBER, 'Validadas').addColumn(Charts.ColumnType.NUMBER, 'Desestimadas o por revisar');
-  c.porDia.forEach(function(d) { dt.addRow([infCorta_(d.dia), d.val, d.total - d.val]); });
-  img.diaria = Charts.newColumnChart().setDataTable(dt.build()).setStacked().setColors([C.val, '#cbd5e1'])
-    .setDimensions(W, 280).setLegendPosition(Charts.Position.BOTTOM).setXAxisTitle('').setYAxisTitle('Alertas')
+    .addColumn(Charts.ColumnType.NUMBER, 'Excesos de velocidad');
+  c.porDia.forEach(function(d) { dt.addRow([infCorta_(d.dia), d.val]); });
+  img.diaria = Charts.newColumnChart().setDataTable(dt.build()).setColors([C.val])
+    .setDimensions(W, 260).setLegendPosition(Charts.Position.NONE).setXAxisTitle('').setYAxisTitle('Excesos')
     .build().getAs('image/png').setName('diaria.png');
   // 2) Top conductores del período (barras horizontales)
   const top = c.ranking.slice(0, 10);
   if (top.length) {
     dt = Charts.newDataTable().addColumn(Charts.ColumnType.STRING, 'Conductor')
-      .addColumn(Charts.ColumnType.NUMBER, 'Validados').addColumn(Charts.ColumnType.NUMBER, 'Desestimados o por revisar');
-    top.forEach(function(x) { dt.addRow([x.nombre, x.val, x.total - x.val]); });
-    img.conductores = Charts.newBarChart().setDataTable(dt.build()).setStacked().setColors([C.val, '#cbd5e1'])
-      .setDimensions(W, 60 + top.length * 32).setLegendPosition(Charts.Position.BOTTOM)
+      .addColumn(Charts.ColumnType.NUMBER, 'Excesos de velocidad');
+    top.forEach(function(x) { dt.addRow([x.nombre, x.val]); });
+    img.conductores = Charts.newBarChart().setDataTable(dt.build()).setColors([C.val])
+      .setDimensions(W, 40 + top.length * 32).setLegendPosition(Charts.Position.NONE)
       .build().getAs('image/png').setName('conductores.png');
   }
   // 3) Tipo de vía (torta)
@@ -273,13 +260,13 @@ function infGraficos_(c, tipo) {
   const colZ = { 'Zona urbana (≤ 50)': C.marca, 'Otras vías (60–70)': '#7c3aed', 'Carretera (≥ 80)': '#2563eb', 'Sin dato': '#94a3b8' };
   const zs = orden.filter(function(k) { return c.zonas[k]; });
   if (zs.length) {
-    dt = Charts.newDataTable().addColumn(Charts.ColumnType.STRING, 'Tipo de vía').addColumn(Charts.ColumnType.NUMBER, 'Validados');
+    dt = Charts.newDataTable().addColumn(Charts.ColumnType.STRING, 'Tipo de vía').addColumn(Charts.ColumnType.NUMBER, 'Excesos');
     zs.forEach(function(k) { dt.addRow([k, c.zonas[k]]); });
     img.via = Charts.newPieChart().setDataTable(dt.build()).setColors(zs.map(function(k) { return colZ[k]; }))
       .setDimensions(310, 230).setLegendPosition(Charts.Position.RIGHT).build().getAs('image/png').setName('via.png');
   }
-  // 4) Hora del día (validados del período)
-  dt = Charts.newDataTable().addColumn(Charts.ColumnType.STRING, 'Hora').addColumn(Charts.ColumnType.NUMBER, 'Validados');
+  // 4) Hora del día (excesos del período)
+  dt = Charts.newDataTable().addColumn(Charts.ColumnType.STRING, 'Hora').addColumn(Charts.ColumnType.NUMBER, 'Excesos');
   for (let h = 6; h <= 22; h++) dt.addRow([('0' + h).slice(-2) + 'h', c.porHora[h]]);
   img.hora = Charts.newColumnChart().setDataTable(dt.build()).setColors([C.marca]).setDimensions(310, 230)
     .setLegendPosition(Charts.Position.NONE).build().getAs('image/png').setName('hora.png');
@@ -323,8 +310,7 @@ function infPiezas_() {
       '<div style="font-size:22px;font-weight:800;color:#ffffff;margin-top:4px">' + titulo + '</div>' +
       '<div style="font-size:13px;color:#cbd5e1;margin-top:2px">' + sub + '</div></td></tr>' +
       '<tr><td style="padding:12px 20px 24px">' + cuerpo +
-      '<p style="font-size:11px;color:#94a3b8;margin:24px 0 0;border-top:1px solid #e2e8f0;padding-top:10px">Fuente: alertas de exceso del GPS (Orvis) registradas en el Unificador y revisadas por los jefes de operaciones en el Dashboard OnStreet. ' +
-      '«Validado» = exceso confirmado; «Desestimado» = descartado en la revisión (p. ej., límite mal asignado); «Por revisar» = aún sin decisión.' + (enviadoPor ? ' Enviado por ' + infEsc_(enviadoPor) + '.' : '') + '</p>' +
+      '<p style="font-size:11px;color:#94a3b8;margin:24px 0 0;border-top:1px solid #e2e8f0;padding-top:10px">Fuente: excesos de velocidad del GPS (Orvis) revisados y confirmados por los jefes de operaciones en el Dashboard OnStreet.' + (enviadoPor ? ' Enviado por ' + infEsc_(enviadoPor) + '.' : '') + '</p>' +
       '</td></tr></table></td></tr></table></body></html>';
   };
   return P;
@@ -343,24 +329,21 @@ function infHtmlDiario_(c, src, enviadoPor) {
   const kpiVar = '<td style="padding:12px;text-align:center;background:#f8fafc;border-radius:8px;width:25%">' +
     '<div style="font-size:26px;font-weight:800;line-height:1.1">' + varTxt(c.varMH) + '</div>' +
     '<div style="font-size:12px;color:' + C.suave + ';margin-top:4px">vs ' + (c.ayer ? ayerTxt : 'día anterior') + (c.corte ? '<br>a la misma hora' : '') + '</div></td>';
-  let h = P.kpis([P.kpi(r.exc, 'excesos<br>hoy', C.val), P.kpi(r.man, 'en la mañana<br>(antes de 12:00)', C.tinta),
+  let h = P.kpis([P.kpi(r.exc, 'excesos de<br>velocidad hoy', C.val), P.kpi(r.man, 'en la mañana<br>(antes de 12:00)', C.tinta),
     P.kpi(r.tar, 'en la tarde<br>(desde 12:00)', C.tinta), kpiVar]);
 
   // Frase resumen
   let f = '';
-  if (!r.exc) f = 'Hoy no hay excesos' + (r.des ? ' (' + r.des + ' alertas del GPS fueron desestimadas)' : '') + '.';
+  if (!r.exc) f = 'Hoy no hay excesos de velocidad.';
   else {
-    f = 'Hoy van <b>' + r.exc + ' excesos</b> de <b>' + c.conductores.length + ' conductor' + (c.conductores.length === 1 ? '' : 'es') + '</b>: ' +
+    f = 'Hoy van <b>' + r.exc + ' exceso' + (r.exc === 1 ? '' : 's') + ' de velocidad</b> de <b>' + c.conductores.length + ' conductor' + (c.conductores.length === 1 ? '' : 'es') + '</b>: ' +
       r.man + ' en la mañana y ' + r.tar + ' en la tarde.';
-    if (r.pen) f += ' De ellos, <b style="color:' + C.val + '">' + r.val + ' están validados</b> y <b style="color:' + C.pen + '">' + r.pen + ' por revisar</b>.';
-    else f += ' Todos están validados.';
   }
   if (c.ayer) {
     f += ' El ' + ayerTxt + ' ' + (c.corte ? 'a esta misma hora (' + c.corte + ') iban <b>' + c.rAyerMH.exc + '</b>' : 'hubo <b>' + c.rAyerMH.exc + '</b>') +
       (c.varMH == null ? '' : c.varMH === 0 ? ', igual que hoy' : ', así que hoy hay un <b>' + Math.abs(c.varMH) + '% ' + (c.varMH > 0 ? 'más' : 'menos') + '</b>') + '.';
     if (c.corte && c.rAyer.exc !== c.rAyerMH.exc) f += ' Ese día cerró con <b>' + c.rAyer.exc + '</b> excesos.';
   }
-  if (r.des) f += ' <span style="color:' + C.suave + '">No se cuentan ' + r.des + ' alertas desestimadas.</span>';
   h += '<p style="font-size:14px;line-height:1.5;margin:8px 4px 0">' + f + '</p>';
   if (!r.exc) return P.marco('Excesos de velocidad · informe diario', infFechaLarga_(c.hoy) + (c.corte ? ' · corte ' + c.corte : ''), h, enviadoPor);
 
@@ -375,8 +358,7 @@ function infHtmlDiario_(c, src, enviadoPor) {
     '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">' +
     '<tr><td style="' + th + 'text-align:left">Conductor</td><td style="' + th + '">Mañana</td><td style="' + th + '">Tarde</td><td style="' + th + '">Total</td><td style="' + th + '">' + (c.ayer ? 'Día ' + ayerTxt : 'Día ant.') + '</td><td style="' + th + '">Máx.</td></tr>' +
     c.conductores.map(function(x) {
-      return '<tr><td style="' + td + '">' + infEsc_(x.nombre) + '<div style="color:' + C.suave + ';font-size:12px">' + infEsc_(Object.keys(x.patentes).join(', ')) +
-        (x.pen ? ' · <span style="color:' + C.pen + '">' + x.pen + ' por revisar</span>' : '') + '</div></td>' +
+      return '<tr><td style="' + td + '">' + infEsc_(x.nombre) + '<div style="color:' + C.suave + ';font-size:12px">' + infEsc_(Object.keys(x.patentes).join(', ')) + '</div></td>' +
         '<td style="' + td + 'text-align:center">' + fCant(x.man, C.tinta) + '</td>' +
         '<td style="' + td + 'text-align:center">' + fCant(x.tar, C.tinta) + '</td>' +
         '<td style="' + td + 'text-align:center;font-size:16px"><b style="color:' + C.val + '">' + x.total + '</b></td>' +
@@ -386,8 +368,7 @@ function infHtmlDiario_(c, src, enviadoPor) {
     '<tr><td style="' + td + 'font-weight:800">Total</td><td style="' + td + 'text-align:center;font-weight:800">' + r.man + '</td>' +
     '<td style="' + td + 'text-align:center;font-weight:800">' + r.tar + '</td><td style="' + td + 'text-align:center;font-weight:800;font-size:16px;color:' + C.val + '">' + r.exc + '</td>' +
     '<td style="' + td + 'text-align:center;font-weight:800;color:' + C.suave + '">' + c.rAyer.exc + '</td><td style="' + td + '"></td></tr></table>' +
-    P.nota('Total = validados + por revisar. «Día ' + (ayerTxt || 'anterior') + '»: excesos de ese conductor el día anterior completo (▲ hoy tiene más, ▼ hoy tiene menos). Máx.: mayor exceso de hoy (km/h sobre el límite).' +
-      (c.condSoloDes ? ' Otros ' + c.condSoloDes + ' conductores tuvieron solo alertas desestimadas.' : ''));
+    P.nota('«Día ' + (ayerTxt || 'anterior') + '»: excesos de ese conductor el día anterior completo (▲ hoy tiene más, ▼ hoy tiene menos). Máx.: mayor exceso de hoy (km/h sobre el límite).');
 
   // Por vehículo
   h += P.h2('Excesos por vehículo') +
@@ -404,16 +385,15 @@ function infHtmlDiario_(c, src, enviadoPor) {
   // Detalle
   h += P.h2('Detalle de cada exceso') +
     '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">' +
-    '<tr><td style="' + th + 'text-align:left">Hora</td><td style="' + th + 'text-align:left">Conductor</td><td style="' + th + '">Vel. / límite</td><td style="' + th + '">Exceso</td><td style="' + th + '">Estado</td></tr>' +
+    '<tr><td style="' + th + 'text-align:left">Hora</td><td style="' + th + 'text-align:left">Conductor</td><td style="' + th + '">Vel. / límite</td><td style="' + th + '">Exceso</td></tr>' +
     c.detalle.map(function(e, k) {
       const corteTramo = k > 0 && (c.detalle[k - 1].hora < INF_MEDIODIA) && !(e.hora < INF_MEDIODIA);
-      return (k === 0 && e.hora < INF_MEDIODIA ? '<tr><td colspan="5" style="padding:8px 10px 4px;font-size:12px;font-weight:700;color:' + C.marca + '">MAÑANA</td></tr>' : '') +
-        (corteTramo || (k === 0 && !(e.hora < INF_MEDIODIA)) ? '<tr><td colspan="5" style="padding:12px 10px 4px;font-size:12px;font-weight:700;color:' + C.marca + '">TARDE</td></tr>' : '') +
+      return (k === 0 && e.hora < INF_MEDIODIA ? '<tr><td colspan="4" style="padding:8px 10px 4px;font-size:12px;font-weight:700;color:' + C.marca + '">MAÑANA</td></tr>' : '') +
+        (corteTramo || (k === 0 && !(e.hora < INF_MEDIODIA)) ? '<tr><td colspan="4" style="padding:12px 10px 4px;font-size:12px;font-weight:700;color:' + C.marca + '">TARDE</td></tr>' : '') +
         '<tr><td style="' + td + '">' + infEsc_(e.hhmm) + '</td>' +
         '<td style="' + td + '">' + infEsc_(e.conductor) + ' <span style="color:' + C.suave + ';font-size:12px">' + infEsc_(e.patente) + '</span></td>' +
         '<td style="' + td + 'text-align:center">' + (e.vel != null ? e.vel : '—') + ' / ' + (e.lim != null ? e.lim : '—') + '</td>' +
-        '<td style="' + td + 'text-align:center"><b>' + (e.exc != null ? '+' + e.exc : '—') + '</b></td>' +
-        '<td style="' + td + 'text-align:center">' + P.chip(e.estado) + '</td></tr>';
+        '<td style="' + td + 'text-align:center"><b>' + (e.exc != null ? '+' + e.exc : '—') + '</b></td></tr>';
     }).join('') + '</table>';
   return P.marco('Excesos de velocidad · informe diario', infFechaLarga_(c.hoy) + (c.corte ? ' · corte ' + c.corte : ''), h, enviadoPor);
 }
@@ -436,14 +416,10 @@ function infHtmlDetallado_(c, src, enviadoPor, corte) {
   const tablaComp = '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">' +
     '<tr><td style="' + th + 'text-align:left"></td><td style="' + th + '">' + infEtiquetaPer_(c) + '<br><span style="text-transform:none;font-weight:400">' + infCorta_(c.ini) + ' – ' + infCorta_(c.hoy) + '</span></td>' +
     '<td style="' + th + '">' + infEtiquetaAnt_(c) + '<br><span style="text-transform:none;font-weight:400">' + infCorta_(c.antIni) + ' – ' + infCorta_(c.antFin) + '</span></td></tr>' +
-    fila('Alertas registradas', function(x) { return x.total; }) +
-    fila('<b style="color:' + C.val + '">Validadas (exceso real)</b>', function(x) { return '<b>' + x.val + '</b>'; }, function(x) { return x.val; }) +
-    fila('Desestimadas', function(x) { return x.des; }) +
-    fila('Por revisar', function(x) { return x.pen ? '<b style="color:' + C.pen + '">' + x.pen + '</b>' : '0'; }) +
-    fila('% validadas', function(x) { return infPct_(x.val, x.total); }) +
-    fila('Exceso promedio (validadas)', function(x) { return x.excProm != null ? '+' + x.excProm + ' km/h' : '—'; }, function(x) { return x.excProm; }) +
-    fila('Exceso máximo (validadas)', function(x) { return x.excMax != null ? '+' + x.excMax + ' km/h' : '—'; }) +
-    fila('Conductores con validados', function(x) { return x.conductores; }, function(x) { return x.conductores; }) + '</table>' +
+    fila('<b style="color:' + C.val + '">Excesos de velocidad</b>', function(x) { return '<b>' + x.val + '</b>'; }, function(x) { return x.val; }) +
+    fila('Exceso promedio', function(x) { return x.excProm != null ? '+' + x.excProm + ' km/h' : '—'; }, function(x) { return x.excProm; }) +
+    fila('Exceso máximo', function(x) { return x.excMax != null ? '+' + x.excMax + ' km/h' : '—'; }) +
+    fila('Conductores con excesos', function(x) { return x.conductores; }, function(x) { return x.conductores; }) + '</table>' +
     P.nota('▲ rojo = empeora respecto del período anterior · ▼ verde = mejora.');
   const concl = '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#fff7ed;border-left:4px solid ' + C.marca + ';border-radius:6px;margin-top:10px"><tr><td style="padding:12px 16px">' +
     '<div style="font-size:13px;font-weight:800;color:' + C.marca + ';letter-spacing:.5px;margin-bottom:6px">CONCLUSIONES</div>' +
@@ -453,18 +429,18 @@ function infHtmlDetallado_(c, src, enviadoPor, corte) {
     '<tr><td style="' + th + 'text-align:left">Conductor</td><td style="' + th + '">' + (esMes ? 'Mes' : '7 días') + '</td><td style="' + th + '">Hoy</td><td style="' + th + '">Máx.</td></tr>' +
     top.map(function(x, k) {
       return '<tr><td style="' + td + '"><span style="color:' + C.suave + '">' + (k + 1) + '.</span> ' + infEsc_(x.nombre) + '</td>' +
-        '<td style="' + td + 'text-align:center"><b style="color:' + C.val + '">' + x.val + '</b> <span style="color:' + C.suave + '">/ ' + x.total + '</span></td>' +
+        '<td style="' + td + 'text-align:center"><b style="color:' + C.val + '">' + x.val + '</b></td>' +
         '<td style="' + td + 'text-align:center">' + (x.hoyVal ? '<b style="color:' + C.val + '">' + x.hoyVal + '</b>' : '0') + '</td>' +
         '<td style="' + td + 'text-align:center">' + (x.excMax != null ? '+' + x.excMax : '—') + '</td></tr>';
-    }).join('') + '</table>' + P.nota('Validados / alertas del conductor en el período. Máx.: mayor exceso validado (km/h sobre el límite).' +
-      (c.ranking.length > 10 ? ' Top 10 de ' + c.ranking.length + ' conductores.' : '')) : '<p style="font-size:14px;color:' + C.suave + '">Sin excesos validados en el período.</p>';
-  const cuerpo = P.kpis([P.kpi(r.val, 'excesos validados', C.val), P.kpi(infPct_(r.val, r.total), 'de las alertas<br>se validaron', C.tinta),
-      P.kpi(r.excProm != null ? '+' + r.excProm : '—', 'km/h sobre el límite<br>(promedio)', C.tinta), P.kpi(r.conductores, 'conductores con<br>excesos validados', C.tinta)]) +
+    }).join('') + '</table>' + P.nota('Excesos de velocidad del conductor en el período. Máx.: mayor exceso (km/h sobre el límite).' +
+      (c.ranking.length > 10 ? ' Top 10 de ' + c.ranking.length + ' conductores.' : '')) : '<p style="font-size:14px;color:' + C.suave + '">Sin excesos de velocidad en el período.</p>';
+  const cuerpo = P.kpis([P.kpi(r.val, 'excesos de<br>velocidad', C.val), P.kpi(r.excProm != null ? '+' + r.excProm : '—', 'km/h sobre el límite<br>(promedio)', C.tinta),
+      P.kpi(r.excMax != null ? '+' + r.excMax : '—', 'km/h: mayor<br>exceso', C.tinta), P.kpi(r.conductores, 'conductores con<br>excesos', C.tinta)]) +
     concl +
     P.h2('Comparación con el período anterior') + tablaComp +
     P.h2('Evolución diaria (últimos ' + c.porDia.length + ' días)') + im('diaria', 640, 'Evolución diaria de excesos') +
     P.h2('Excesos por conductor (' + (esMes ? 'mes en curso' : 'últimos 7 días') + ')') + im('conductores', 640, 'Excesos por conductor') + tablaCond +
-    P.h2('¿Dónde y a qué hora? (validados del período)') +
+    P.h2('¿Dónde y a qué hora?') +
     '<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>' +
     '<td width="50%" valign="top">' + (Object.keys(c.zonas).length ? '<div style="font-size:12px;color:' + C.suave + ';text-align:center">Por tipo de vía</div>' + im('via', 310, 'Por tipo de vía') : '') + '</td>' +
     '<td width="50%" valign="top"><div style="font-size:12px;color:' + C.suave + ';text-align:center">Por hora del día</div>' + im('hora', 310, 'Por hora del día') + '</td></tr></table>';
@@ -478,11 +454,11 @@ function infNormTipo_(t) { return t === 'mes' || t === 'semana' ? t : 'diario'; 
 function infAsunto_(c, tipo) {
   if (tipo === 'diario') {
     return 'Excesos de velocidad · informe diario ' + infCorta_(c.hoy) + (c.corte ? ' (' + c.corte + ')' : '') + ': ' + c.rHoy.exc + ' excesos' +
-      (c.varMH == null ? '' : ' (' + (c.varMH > 0 ? '+' : '') + c.varMH + '% vs ' + infCorta_(c.ayer) + ')');
+      (c.varMH == null ? '' : c.varMH === 0 ? ' (igual que el ' + infCorta_(c.ayer) + ')' : ' (' + (c.varMH > 0 ? '+' : '') + c.varMH + '% vs ' + infCorta_(c.ayer) + ')');
   }
   const v = c.rAnt.val ? Math.round((c.rPer.val - c.rAnt.val) * 100 / c.rAnt.val) : null;
   return 'Excesos de velocidad · análisis ' + (tipo === 'mes' ? 'mensual' : 'semanal') + ' ' + infCorta_(c.ini) + '–' + infCorta_(c.hoy) + ': ' +
-    c.rPer.val + ' validados' + (v == null ? '' : ' (' + (v > 0 ? '+' : '') + v + '%)');
+    c.rPer.val + ' excesos' + (v == null ? '' : ' (' + (v > 0 ? '+' : '') + v + '%)');
 }
 function infHtmlTipo_(c, tipo, src, enviadoPor, corte) {
   return tipo === 'diario' ? infHtmlDiario_(c, src, enviadoPor) : infHtmlDetallado_(c, src, enviadoPor, corte);
