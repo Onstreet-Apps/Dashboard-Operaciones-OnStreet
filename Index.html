@@ -3347,7 +3347,7 @@ function infMedidaTxt_(r) {
   const m = r.medidas.slice().sort().pop() || '';
   const pend = r.pend ? r.pend + ' por revisar' : '';
   if (!m) return pend ? 'Pendiente (' + pend + ')' : 'Sin medida registrada';
-  return exSinNumero_(m) + (r.medidas.length > 1 && new Set(r.medidas).size > 1 ? ' (la más grave)' : '') + (pend ? ' · ' + pend : '');
+  return exSinNumero_(m) + (pend ? ' · ' + pend : '');
 }
 function infCeldaMax_(r) {
   return r.max ? '<b>+' + r.max.exc + ' km/h</b>' + (r.max.vel != null && r.max.lim != null ? '<span>' + r.max.vel + ' en zona de ' + r.max.lim + '</span>' : '') : '—';
