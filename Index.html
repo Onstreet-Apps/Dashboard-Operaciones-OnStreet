@@ -126,6 +126,82 @@
 .est-tabs button{padding:7px 16px}
 @media (max-width:700px){.est-tabs{width:100%;overflow-x:auto}.est-tabs button{white-space:nowrap}}
 .est-cal div{background:var(--surface-2);border-radius:8px;padding:10px 12px}
+/* Medida tomada al validar un exceso */
+.ex-medidas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0 10px}
+.ex-medida{display:flex;gap:8px;align-items:flex-start;text-align:left;font:inherit;font-size:12px;line-height:1.3;padding:7px 9px;border:1px solid var(--border-2);border-radius:8px;background:var(--surface);color:var(--text);cursor:pointer}
+.ex-medida b{flex:none;width:20px;height:20px;border-radius:50%;background:var(--surface-2);display:grid;place-items:center;font-size:11px}
+.ex-medida:hover{border-color:var(--ok-fg)}
+.ex-medida.sel{border-color:var(--ok-fg);background:var(--ok-bg)}.ex-medida.sel b{background:var(--ok-fg);color:#fff}
+@media (max-width:520px){.ex-medidas{grid-template-columns:minmax(0,1fr)}}
+/* Informe semanal y mensual de excesos */
+.inf-lbl{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-2)}
+.inf-vistas button{padding:7px 14px}
+.infx-wsp{margin-bottom:14px}
+.inf-wsp-msg{font-size:12px;color:var(--ok-fg)}
+.inf-parcial{opacity:.55}
+.inf-doc{padding:24px 28px 30px;border-top:6px solid var(--info-fg)}
+.inf-doc .marca{font-weight:700;font-size:13px}.inf-doc .marca b{color:var(--info-fg)}
+.inf-doc .periodo{color:var(--text-2);font-size:13px;margin:8px 0 4px}
+.inf-doc h1{font-size:clamp(24px,3.4vw,36px);line-height:1.1;font-weight:800;margin:0 0 18px;max-width:26ch;letter-spacing:-.01em}
+.inf-res{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.inf-res>div{border-top:3px solid var(--text);padding-top:8px}
+.inf-res h3{margin:0 0 2px;font-size:13px;font-weight:600}.inf-res h3 span{color:var(--text-3);font-weight:400}
+.inf-cif{display:flex;flex-wrap:wrap;gap:2px 22px;align-items:baseline}
+.inf-cif b{display:block;font-size:clamp(28px,3.6vw,42px);font-weight:800;line-height:1.1}
+.inf-cif small{color:var(--text-3);font-size:12px}
+.inf-baja{color:var(--ok-fg)}.inf-sube{color:var(--danger-fg)}
+.inf-sec{margin-top:30px;break-inside:avoid}
+.inf-sec h2{font-size:17px;font-weight:700;margin:0 0 4px}
+.inf-lee{background:var(--surface-2);border-left:4px solid var(--info-fg);border-radius:0 8px 8px 0;padding:8px 12px;font-size:13px;color:var(--text-2);margin:6px 0 10px;max-width:80ch}
+.inf-lee b{color:var(--text);font-weight:600}
+.inf-graf{position:relative}
+.inf-graf svg{display:block;width:100%;height:230px}
+.inf-graf svg text{font-size:12px;fill:var(--text-3)}
+.inf-graf svg .v{fill:var(--text);font-weight:700;paint-order:stroke;stroke:var(--surface);stroke-width:5px;stroke-linejoin:round}
+.inf-graf svg .v.on{fill:var(--info-fg)}
+.inf-tip{position:absolute;pointer-events:none;background:var(--text);color:var(--surface);font-size:12px;padding:5px 8px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-115%);display:none;z-index:5}
+.inf-dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.inf-concl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:8px}
+.inf-concl div{background:var(--surface-2);border-radius:10px;padding:12px 14px}
+.inf-concl small{display:block;color:var(--text-3);font-size:12px}
+.inf-concl b{font-size:30px;font-weight:800}
+.inf-concl span{font-size:13px;color:var(--text-2)}
+.inf-tabla{width:100%;border-collapse:collapse;font-size:13px}
+.inf-tabla th{text-align:left;font-weight:600;font-size:12px;color:var(--text-3);border-bottom:2px solid var(--text);padding:6px 8px;vertical-align:bottom}
+.inf-tabla td{border-bottom:1px solid var(--border);padding:7px 8px;vertical-align:top}
+.inf-tabla .n{text-align:right;font-variant-numeric:tabular-nums}
+.inf-tabla td.max b{white-space:nowrap}.inf-tabla td.max span{display:block;color:var(--text-3);font-size:12px;white-space:nowrap}
+.inf-nota{font-size:12px;color:var(--text-3);margin-top:24px;border-top:1px solid var(--border);padding-top:8px}
+.inf-texto{font-size:14px;line-height:1.6;max-width:85ch;margin:6px 0 0}
+.inf-resumen .inf-texto{font-size:15px}
+.inf-aviso{background:var(--surface-2);border-radius:8px;padding:14px 16px;font-size:13px;color:var(--text-2)}
+.inf-cond{list-style:none;counter-reset:c;padding:0;margin:14px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px}
+.inf-cond li{counter-increment:c;position:relative;padding:10px 12px 10px 44px;border:1px solid var(--border);border-radius:10px;font-size:13px;line-height:1.55;break-inside:avoid}
+.inf-cond li::before{content:counter(c);position:absolute;left:12px;top:10px;width:22px;height:22px;border-radius:50%;background:var(--info-fg);color:#fff;font-weight:700;font-size:12px;display:grid;place-items:center}
+.inf-cond li b:first-child{font-size:14px}
+.inf-eq{color:var(--text-3);font-size:12px;margin-left:4px}
+@media screen and (max-width:900px){.inf-cond{grid-template-columns:minmax(0,1fr)}}
+@media screen and (max-width:760px){.inf-res,.inf-dos,.inf-concl{grid-template-columns:minmax(0,1fr)}.inf-doc{padding:18px 14px}}
+@page{size:A4 portrait;margin:12mm}
+@media print{
+  body.inf-imprimiendo{background:#fff!important}
+  body.inf-imprimiendo>*:not(#infPrint){display:none!important}
+  #infPrint{display:block;margin:0;width:100%;border:0;border-top:5px solid #E8521A;border-radius:0;box-shadow:none;padding:10px 0 0;background:#fff;
+    --text:#1a1a1a;--text-2:#5f5e5a;--text-3:#888780;--surface:#fff;--surface-2:#f1efe8;--border:rgba(0,0,0,.1);--border-2:rgba(0,0,0,.18);
+    --ok-fg:#0F6E56;--danger-fg:#A32D2D;--info-fg:#E8521A;color:#1a1a1a}
+  #infPrint,#infPrint *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .inf-doc h1{font-size:24px;margin-bottom:12px}
+  .inf-res b{font-size:30px}
+  .inf-sec{margin-top:16px;break-inside:avoid}
+  .inf-sec h2{font-size:15px;break-after:avoid}
+  .inf-lee{font-size:11px;padding:6px 10px;margin:4px 0 6px;max-width:none}
+  .inf-texto{font-size:12px;max-width:none}.inf-resumen .inf-texto{font-size:13px}
+  .inf-graf svg{height:190px}
+  .inf-cond{gap:6px 12px}.inf-cond li{font-size:11px;padding:7px 9px 7px 38px}.inf-cond li::before{left:9px;top:7px}
+  .inf-sec-cond{break-before:page;break-inside:auto}
+  .inf-nota{font-size:10px}
+  .est-hbar{font-size:11px}
+}
 .est-cal b{display:block;font-size:20px;font-weight:600}
 .est-cal small{font-size:12px;color:var(--text-2)}
 /* vista Mapa + Street View + verificación de límites */
@@ -1699,6 +1775,7 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
         <button type="button" class="active" id="exSecBtnGeneral" onclick="exSeccion('general')">Excesos</button>
         <button type="button" id="exSecBtnMLP" onclick="exSeccion('mlp')">Excesos MLP</button>
         <button type="button" id="exSecBtnEst" onclick="exSeccion('est')">Estadísticas</button>
+        <button type="button" id="exSecBtnInf" onclick="exSeccion('inf')">Informe</button>
       </span>
     </div>
 
@@ -1877,6 +1954,42 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
       <div id="estHeat"></div>
     </div>
     </div>
+    </div>
+
+    <!-- ===== Informe semanal y mensual de excesos (dentro de Excesos) ===== -->
+    <div id="exSecInf" style="display:none">
+    <div class="panel inf-barra" style="margin-bottom:14px">
+      <div class="filter-row" style="margin-bottom:0">
+        <span class="ex-vista inf-vistas">
+          <button type="button" data-v="dia" onclick="infVista('dia')">Diario</button>
+          <button type="button" data-v="sem" onclick="infVista('sem')">Semanal y mensual</button>
+        </span>
+        <label class="inf-lbl inf-solo-dia">Día <select id="infDia" onchange="infRender()"></select></label>
+        <label class="inf-lbl inf-solo-sem">Semana <select id="infSemana" onchange="infRender()"></select></label>
+        <label class="inf-lbl inf-solo-sem">Mes <select id="infMes" onchange="infRender()"></select></label>
+        <label class="inf-lbl">Contar <select id="infContar" onchange="infRender()">
+          <option value="nodes" selected>Validados y por revisar</option>
+          <option value="val">Solo validados</option>
+        </select></label>
+        <span style="flex:1"></span>
+        <button class="btn-refresh" onclick="loadExcesos()">Recargar</button>
+        <button class="btn-refresh" onclick="infImprimir()">Imprimir / PDF</button>
+      </div>
+    </div>
+    <div class="panel infx-wsp inf-solo-dia">
+      <div class="filter-row" style="margin-bottom:0">
+        <b style="font-size:13px">Enviar por WhatsApp</b>
+        <button class="btn-refresh" onclick="infDiaCopiarTexto()">Copiar texto</button>
+        <a class="btn-refresh" id="infDiaWa" href="#" target="_blank" rel="noopener" style="text-decoration:none">Abrir WhatsApp con el texto</a>
+        <button class="btn-refresh" onclick="infDiaImagen()">Generar imagen de la tabla</button>
+        <span class="inf-wsp-msg" id="infDiaMsg"></span>
+      </div>
+      <div id="infDiaImgBox" style="display:none;margin-top:12px">
+        <div style="font-size:12px;color:var(--text-2);margin-bottom:6px">Si no se copió sola: clic derecho sobre la imagen → <b>Copiar imagen</b>, y pégala en WhatsApp.</div>
+        <img id="infDiaImg" alt="Tabla de excesos del día" style="max-width:100%;border:1px solid var(--border);border-radius:8px">
+      </div>
+    </div>
+    <div class="panel inf-doc" id="infDoc"></div>
     </div>
 
     <!-- ===== Excesos MLP (dentro de Excesos) ===== -->
@@ -2186,17 +2299,20 @@ let exSeccionActual = 'general';
 
 // Selector dentro de la pestaña Excesos: "Excesos" (bandeja general) / "Excesos MLP" / "Estadísticas".
 function exSeccion(nombre) {
-  exSeccionActual = (nombre === 'mlp' || nombre === 'est') ? nombre : 'general';
-  const mlp = exSeccionActual === 'mlp', est = exSeccionActual === 'est', gen = exSeccionActual === 'general';
+  exSeccionActual = (nombre === 'mlp' || nombre === 'est' || nombre === 'inf') ? nombre : 'general';
+  const mlp = exSeccionActual === 'mlp', est = exSeccionActual === 'est', inf = exSeccionActual === 'inf', gen = exSeccionActual === 'general';
   document.getElementById('exSecGeneral').style.display = gen ? '' : 'none';
   document.getElementById('exSecMLP').style.display = mlp ? '' : 'none';
   document.getElementById('exSecEst').style.display = est ? '' : 'none';
+  document.getElementById('exSecInf').style.display = inf ? '' : 'none';
   document.getElementById('exSecBtnGeneral').classList.toggle('active', gen);
   document.getElementById('exSecBtnMLP').classList.toggle('active', mlp);
   document.getElementById('exSecBtnEst').classList.toggle('active', est);
+  document.getElementById('exSecBtnInf').classList.toggle('active', inf);
   setTimeout(function() {
     if (mlp) { if (!mlpData) loadExcesosMLP(); else if (mlpMapa) mlpMapa.invalidateSize(); }
     else if (est) { if (!exData) loadExcesos(); else estRender(); }
+    else if (inf) { if (!exData) loadExcesos(); else infRender(); }
     else { if (!exData) loadExcesos(); else { if (exMiniMap) exMiniMap.invalidateSize(); if (exMapaG) exMapaG.invalidateSize(); } }
   }, 50);
 }
@@ -2565,6 +2681,7 @@ function exRender() {
   exRenderDetalle_();
   if (exVista === 'mapa') exRenderMapaGrande_();
   if (exSeccionActual === 'est') estRender();
+  if (exSeccionActual === 'inf') infRender();
 }
 
 function exRenderKpis_() {
@@ -3075,6 +3192,548 @@ function estRenderLugares_(xs) {
     title: f.lbl + ' · ' + f.n + ' validados · mayor +' + f.max + ' km/h · ' + Object.keys(f.conds).length + ' conductores distintos' })), val.length);
 }
 
+// ============================================================================
+// INFORME DE EXCESOS — sección "Informe" de la pestaña Excesos
+// ============================================================================
+// Dos vistas, con los mismos datos de la bandeja (exData):
+//  · Diario: conductores con excesos en un día, para enviar por WhatsApp
+//    (texto listo para pegar o imagen de la tabla).
+//  · Semanal y mensual: compara la semana y el mes elegidos con los anteriores.
+// Todo parte del inicio de la medición (el exceso más antiguo registrado): los
+// períodos anteriores no se cuentan como cero, y un período que empezó a medias
+// se marca como parcial y no se usa para comparar. Solo se ofrecen semanas y
+// meses ya cerrados: un período en curso se vería como una baja que no es tal.
+// Por defecto cuenta validados + por revisar (no los desestimados): contar solo
+// los validados haría bajar artificialmente los días recientes, que aún tienen
+// excesos sin revisar.
+const INF_DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+let infGraficos = [], infRO = null, infVistaAct = 'dia', infDiaDatos = null;
+
+function infVista(v) { infVistaAct = v === 'sem' ? 'sem' : 'dia'; infRender(); }
+function infLunes_(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7); }
+function infMas_(d, dias) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + dias); }
+function infMesCorto_(m) { return mesesShort[m].toLowerCase(); }
+function infCap_(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+function infSemTxt_(lun) {
+  const dom = infMas_(lun, 6);
+  return lun.getMonth() === dom.getMonth()
+    ? lun.getDate() + '–' + dom.getDate() + ' ' + infMesCorto_(dom.getMonth())
+    : lun.getDate() + ' ' + infMesCorto_(lun.getMonth()) + '–' + dom.getDate() + ' ' + infMesCorto_(dom.getMonth());
+}
+function infFechaTxt_(d) { return d.getDate() + ' ' + infMesCorto_(d.getMonth()) + ' ' + d.getFullYear(); }
+function infDiaTxt_(d) { return INF_DIAS[(d.getDay() + 6) % 7].toLowerCase() + ' ' + d.getDate() + ' de ' + meses[d.getMonth()] + ' de ' + d.getFullYear(); }
+function infClaveDia_(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function infHora_(d) { return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function infPct_(a, b) { return b ? Math.round((a - b) * 100 / b) : null; }
+function infSigno_(p) { return p == null ? '—' : (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p) + '%'; }
+function infSinCond_(c) { return !c || /^sin (conductor|asignaci)/i.test(String(c).trim()); }
+function infPctLim_(x) { return x && x.lim && x.exc != null ? Math.round(x.exc * 100 / x.lim) : null; }
+
+// Primer día con excesos registrados (de cualquier estado).
+function infInicio_() {
+  let min = null;
+  exData.excesos.forEach(function(x) { const f = estFecha_(x.fecha); if (f && !isNaN(f) && (!min || f < min)) min = f; });
+  return min ? new Date(min.getFullYear(), min.getMonth(), min.getDate()) : new Date();
+}
+
+function infSelect_(sel, opciones) {
+  const prev = sel.value;
+  sel.innerHTML = opciones.map(o => '<option value="' + o[0] + '">' + o[1] + '</option>').join('');
+  if (opciones.some(o => o[0] === prev)) sel.value = prev;
+}
+
+function infPoblar_(ini) {
+  const hoy = new Date(), hoy0 = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+  const dias = [];
+  for (let k = 0; k <= 45; k++) {
+    const d = infMas_(hoy0, -k); if (d < ini) break;
+    dias.push([infClaveDia_(d), (k === 0 ? 'Hoy (hasta ahora), ' : k === 1 ? 'Ayer, ' : '') + INF_DIAS[(d.getDay() + 6) % 7].toLowerCase() + ' ' + infFechaTxt_(d)]);
+  }
+  const selD = document.getElementById('infDia'), primeraVez = !selD.options.length;
+  infSelect_(selD, dias);
+  if (primeraVez && dias.length > 1) selD.value = dias[1][0];   // ayer: el día ya completo
+
+  const lun0 = infLunes_(hoy), sems = [];
+  for (let k = 1; k <= 12; k++) {
+    const l = infMas_(lun0, -7 * k); if (infMas_(l, 7) <= ini) break;
+    sems.push([infClaveDia_(l), infSemTxt_(l) + ' ' + l.getFullYear() + (k === 1 ? ' (última)' : '') + (l < ini ? ' · parcial' : '')]);
+  }
+  infSelect_(document.getElementById('infSemana'), sems);
+
+  const ms = [];
+  for (let k = 1; k <= 12; k++) {
+    const m = new Date(hoy.getFullYear(), hoy.getMonth() - k, 1);
+    if (new Date(m.getFullYear(), m.getMonth() + 1, 1) <= ini) break;
+    ms.push([m.getFullYear() + '-' + m.getMonth(), infCap_(meses[m.getMonth()]) + ' ' + m.getFullYear() + (k === 1 ? ' (último cerrado)' : '') + (m < ini ? ' · parcial' : '')]);
+  }
+  infSelect_(document.getElementById('infMes'), ms);
+}
+
+function infImprimir() {
+  try { window.print(); } catch (e) { alert('No se pudo abrir la impresión. Usa Ctrl+P.'); }
+}
+
+// Al imprimir (botón o Ctrl+P) se copia el informe a un bloque directo del body
+// y se oculta todo lo demás: así no salen páginas en blanco del resto del
+// dashboard. Los gráficos se redibujan al ancho de una hoja A4 para que el
+// texto no quede diminuto.
+const INF_ANCHO_IMPRESION = 700;
+function infAntesDeImprimir_() {
+  const tab = document.getElementById('tab-excesos'), doc = document.getElementById('infDoc');
+  if (exSeccionActual !== 'inf' || !tab || !tab.classList.contains('active') || !doc || !doc.innerHTML) return;
+  infDespuesDeImprimir_();
+  infDibujar_(INF_ANCHO_IMPRESION);
+  const c = doc.cloneNode(true);
+  c.id = 'infPrint';
+  c.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+  c.querySelectorAll('.inf-tip').forEach(e => e.remove());
+  document.body.appendChild(c);
+  document.body.classList.add('inf-imprimiendo');
+  infDibujar_();
+}
+function infDespuesDeImprimir_() {
+  const c = document.getElementById('infPrint');
+  if (c) c.remove();
+  document.body.classList.remove('inf-imprimiendo');
+}
+window.addEventListener('beforeprint', infAntesDeImprimir_);
+window.addEventListener('afterprint', infDespuesDeImprimir_);
+
+function infRender() {
+  if (!exData) return;
+  const ini = infInicio_();
+  infPoblar_(ini);
+  const dia = infVistaAct === 'dia';
+  document.querySelectorAll('.inf-vistas button').forEach(b => b.classList.toggle('active', b.dataset.v === infVistaAct));
+  document.querySelectorAll('.inf-solo-dia').forEach(e => { e.style.display = dia ? '' : 'none'; });
+  document.querySelectorAll('.inf-solo-sem').forEach(e => { e.style.display = dia ? 'none' : ''; });
+  const soloVal = document.getElementById('infContar').value === 'val';
+  const xs = [];
+  exData.excesos.forEach(function(x) {
+    if (soloVal ? x.decision !== 'Validado' : x.decision === 'Desestimado') return;
+    const f = estFecha_(x.fecha);
+    if (f && !isNaN(f)) xs.push({ x: x, f: f });
+  });
+  const conteo = soloVal ? 'Se cuentan solo los excesos validados.' : 'Se cuentan los excesos validados y los que aún están por revisar; no los desestimados.';
+  if (dia) infRenderDia_(xs, ini, conteo); else infRenderSem_(xs, ini, conteo);
+}
+
+// Agrupa por conductor (sin los no identificados): cantidad, jefe más frecuente,
+// móvil, horas y mayor exceso.
+function infPorConductor_(lista) {
+  const cond = {};
+  lista.forEach(function(o) {
+    const c = String(o.x.conductor || '').trim(); if (infSinCond_(c)) return;
+    const r = cond[c] || (cond[c] = { c: c, n: 0, jefes: {}, moviles: {}, horas: [], max: null, medidas: [], pend: 0 });
+    const j = estVacio_(o.x.jefe);
+    r.n++; r.jefes[j] = (r.jefes[j] || 0) + 1;
+    if (o.x.movil) r.moviles[o.x.movil] = 1;
+    r.horas.push(o.f);
+    if (o.x.medida) r.medidas.push(o.x.medida); else if (o.x.decision !== 'Validado') r.pend++;
+    if (o.x.exc != null && (!r.max || o.x.exc > r.max.exc)) r.max = o.x;
+  });
+  return Object.values(cond).map(function(r) {
+    r.jefe = Object.keys(r.jefes).sort((a, b) => r.jefes[b] - r.jefes[a])[0];
+    r.movil = Object.keys(r.moviles).join(', ');
+    r.horas.sort((a, b) => a - b);
+    return r;
+  }).sort((a, b) => b.n - a.n || ((b.max && b.max.exc) || 0) - ((a.max && a.max.exc) || 0));
+}
+// Medida tomada del día para el conductor: la más severa (número más alto) entre
+// sus excesos validados, y cuántos siguen sin revisar.
+function infMedidaTxt_(r) {
+  const m = r.medidas.slice().sort().pop() || '';
+  const pend = r.pend ? r.pend + ' por revisar' : '';
+  if (!m) return pend ? 'Pendiente (' + pend + ')' : 'Sin medida registrada';
+  return m + (r.medidas.length > 1 && new Set(r.medidas).size > 1 ? ' (la más alta)' : '') + (pend ? ' · ' + pend : '');
+}
+function infCeldaMax_(r) {
+  return r.max ? '<b>+' + r.max.exc + ' km/h</b>' + (r.max.vel != null && r.max.lim != null ? '<span>' + r.max.vel + ' en zona de ' + r.max.lim + '</span>' : '') : '—';
+}
+function infCeldaPct_(r) {
+  const p = infPctLim_(r.max);
+  return p == null ? '—' : '<b style="color:var(--danger-fg)">+' + p + '%</b>';
+}
+
+// ---------------------------------------------------------------- Vista diaria
+function infRenderDia_(xs, ini, conteo) {
+  const doc = document.getElementById('infDoc');
+  infGraficos = [];
+  const v = document.getElementById('infDia').value;
+  if (!v) { doc.innerHTML = '<div style="padding:24px;color:var(--text-3)">Aún no hay excesos registrados.</div>'; infDiaDatos = null; return; }
+  const p = v.split('-').map(Number), d = new Date(p[0], p[1] - 1, p[2]), sig = infMas_(d, 1), ant = infMas_(d, -1);
+  const esHoy = infClaveDia_(d) === infClaveDia_(new Date());
+  const entre = (a, b) => xs.filter(o => o.f >= a && o.f < b);
+  const D = entre(d, sig);
+  const nAnt = ant >= ini ? entre(ant, d).length : null;
+  const dias7 = []; for (let k = 1; k <= 7; k++) { const a = infMas_(d, -k); if (a >= ini) dias7.push(a); }
+  const prom7 = dias7.length ? entre(dias7[dias7.length - 1], d).length / dias7.length : null;
+  const filas = infPorConductor_(D);
+  const nSinCond = D.filter(o => infSinCond_(o.x.conductor)).length;
+  const pAnt = nAnt != null ? infPct_(D.length, nAnt) : null;
+  const fechaTxt = infDiaTxt_(d);
+  const cls = q => q == null ? '' : q < 0 ? 'inf-baja' : q > 0 ? 'inf-sube' : '';
+
+  const titular = D.length
+    ? D.length + (D.length === 1 ? ' exceso' : ' excesos') + ' el ' + fechaTxt.replace(/ de \d{4}$/, '') + (esHoy ? ' (hasta ahora)' : '')
+    : 'Sin excesos el ' + fechaTxt.replace(/ de \d{4}$/, '');
+  const tabla = filas.length
+    ? '<div style="overflow-x:auto"><table class="inf-tabla"><thead><tr><th class="n">#</th><th>Conductor</th><th>Móvil</th><th class="n">Excesos</th><th>Horas</th><th class="n">Máx. (km/h)</th><th class="n">% sobre el límite</th><th>Medida tomada</th></tr></thead><tbody>' +
+      filas.map((r, i) => '<tr><td class="n">' + (i + 1) + '</td><td><b>' + exEsc(r.c) + '</b></td><td style="color:var(--text-2)">' + exEsc(r.movil) + '</td><td class="n"><b>' + r.n + '</b></td><td style="color:var(--text-2);font-variant-numeric:tabular-nums">' + r.horas.map(infHora_).join(', ') + '</td><td class="n max">' + infCeldaMax_(r) + '</td><td class="n">' + infCeldaPct_(r) + '</td><td style="' + (r.medidas.length ? '' : 'color:var(--text-3)') + ';min-width:160px">' + exEsc(infMedidaTxt_(r)) + '</td></tr>').join('') +
+      '</tbody></table></div>'
+    : '<div style="padding:24px;text-align:center;color:var(--text-3)">No hubo excesos con conductor identificado este día.</div>';
+
+  doc.innerHTML =
+    '<div class="marca">On Street · <b>Informe diario de excesos de velocidad</b></div>' +
+    '<p class="periodo">' + infCap_(fechaTxt) + (esHoy ? ' · hasta las ' + infHora_(new Date()) : '') + ' · medición desde el ' + infFechaTxt_(ini) + '</p>' +
+    '<h1>' + titular + '</h1>' +
+    '<div class="inf-res">' +
+      '<div><h3>Excesos <span>· del día</span></h3><div class="inf-cif"><div><b>' + D.length + '</b><small>excesos</small></div>' +
+        '<div><b>' + (nAnt != null ? nAnt : '—') + '</b><small>' + (nAnt != null ? 'día anterior' : 'sin medición el día anterior') + '</small></div>' +
+        '<div><b class="' + cls(pAnt) + '">' + infSigno_(pAnt) + '</b><small>variación</small></div></div></div>' +
+      '<div><h3>Conductores <span>· del día</span></h3><div class="inf-cif"><div><b>' + filas.length + '</b><small>con excesos</small></div>' +
+        '<div><b>' + nSinCond + '</b><small>excesos sin conductor</small></div>' +
+        '<div><b>' + (prom7 != null ? prom7.toFixed(1).replace('.', ',') : '—') + '</b><small>promedio diario, ' + dias7.length + ' días previos</small></div></div></div>' +
+    '</div>' +
+    '<div class="inf-sec"><h2>Excesos de velocidad del conductor en el día</h2>' +
+    '<p class="inf-lee">Conductores con excesos el ' + fechaTxt + ', ordenados por cantidad. <b>Máx.</b>: mayor exceso del día (km/h sobre el límite). <b>% sobre el límite</b>: cuánto más rápido que el límite iba en ese exceso (por ejemplo, 89 km/h en zona de 40 es +122%).' +
+    (nSinCond ? ' Además hubo ' + nSinCond + (nSinCond === 1 ? ' exceso' : ' excesos') + ' sin conductor identificado.' : '') + '</p>' + tabla + '</div>' +
+    '<p class="inf-nota">' + conteo + ' Fuente: hoja «Excesos de velocidad» del Unificador.</p>';
+
+  infDiaDatos = { fechaTxt: infCap_(fechaTxt) + (esHoy ? ' (hasta las ' + infHora_(new Date()) + ')' : ''), n: D.length, nAnt: nAnt, pAnt: pAnt, filas: filas, nSinCond: nSinCond, conteo: conteo };
+  document.getElementById('infDiaWa').href = 'https://wa.me/?text=' + encodeURIComponent(infDiaTexto_());
+  document.getElementById('infDiaMsg').textContent = '';
+  document.getElementById('infDiaImgBox').style.display = 'none';
+}
+
+// Texto con formato de WhatsApp (*negrita*, _cursiva_).
+function infDiaTexto_() {
+  const d = infDiaDatos; if (!d) return '';
+  const l = ['*Excesos de velocidad · ' + d.fechaTxt + '*',
+    'Total: *' + d.n + '* ' + (d.n === 1 ? 'exceso' : 'excesos') + (d.nAnt != null ? ' (día anterior: ' + d.nAnt + (d.pAnt != null ? ', ' + infSigno_(d.pAnt) : '') + ')' : ''),
+    'Conductores con excesos: ' + d.filas.length, ''];
+  d.filas.forEach(function(r, i) {
+    const p = infPctLim_(r.max);
+    l.push((i + 1) + '. *' + r.c + '* · ' + r.n + (r.n === 1 ? ' exceso' : ' excesos') +
+      (r.max ? ' · máx. +' + r.max.exc + ' km/h' + (r.max.vel != null && r.max.lim != null ? ' (' + r.max.vel + ' en zona de ' + r.max.lim + (p != null ? ', +' + p + '% sobre el límite' : '') + ')' : '') : ''));
+    l.push('    Medida tomada: ' + infMedidaTxt_(r));
+  });
+  if (!d.filas.length) l.push('Sin excesos con conductor identificado.');
+  if (d.nSinCond) l.push('', '_Sin conductor identificado: ' + d.nSinCond + (d.nSinCond === 1 ? ' exceso' : ' excesos') + '_');
+  l.push('', '_' + d.conteo + '_');
+  return l.join('\n');
+}
+
+function infDiaMsg_(t) { document.getElementById('infDiaMsg').textContent = t; }
+
+function infDiaCopiarTexto() {
+  const t = infDiaTexto_(); if (!t) return;
+  const respaldo = function() {
+    const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+    ta.remove();
+    infDiaMsg_(ok ? 'Texto copiado: pégalo en WhatsApp.' : 'No se pudo copiar; usa «Abrir WhatsApp con el texto».');
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => infDiaMsg_('Texto copiado: pégalo en WhatsApp.'), respaldo);
+  else respaldo();
+}
+
+// Dibuja la tabla del día en un PNG (para pegar en WhatsApp).
+function infDiaImagen() {
+  const d = infDiaDatos; if (!d) return;
+  const F = '"Segoe UI", Arial, sans-serif';
+  const cols = [['#', 34, 'r'], ['Conductor', 220, 'l'], ['Excesos', 64, 'r'], ['Máx. (km/h)', 140, 'r'], ['% sobre límite', 104, 'r'], ['Medida tomada', 250, 'l']];
+  const M = 24, Wt = cols.reduce((a, c) => a + c[1], 0), W = Wt + 2 * M, rowH = 42, top = 118;
+  const n = Math.max(1, d.filas.length), H = top + 32 + rowH * n + (d.nSinCond ? 30 : 0) + 44;
+  const s = 2, cv = document.createElement('canvas'); cv.width = W * s; cv.height = H * s;
+  const g = cv.getContext('2d'); g.scale(s, s);
+  const txt = function(t, x, y, font, color, align, ancho) {
+    g.font = font; g.fillStyle = color; g.textAlign = align === 'r' ? 'right' : 'left'; g.textBaseline = 'alphabetic';
+    t = String(t);
+    if (ancho) { if (g.measureText(t).width > ancho) { while (t.length > 1 && g.measureText(t + '…').width > ancho) t = t.slice(0, -1); t += '…'; } }
+    g.fillText(t, x, y);
+  };
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#E8521A'; g.fillRect(0, 0, W, 8);
+  txt('On Street · Excesos de velocidad', M, 36, '600 13px ' + F, '#E8521A');
+  txt(d.fechaTxt, M, 64, '700 22px ' + F, '#1a1a1a', 'l', Wt);
+  txt('Total: ' + d.n + (d.n === 1 ? ' exceso' : ' excesos') + (d.nAnt != null ? ' · día anterior: ' + d.nAnt + (d.pAnt != null ? ' (' + infSigno_(d.pAnt) + ')' : '') : '') + ' · ' + d.filas.length + ' conductores', M, 88, '14px ' + F, '#5f5e5a', 'l', Wt);
+  txt('Máx.: mayor exceso (km/h sobre el límite) · % sobre límite: cuánto más rápido que el límite, en porcentaje', M, 106, '11px ' + F, '#888780', 'l', Wt);
+  g.fillStyle = '#f1efe8'; g.fillRect(M, top, Wt, 32);
+  g.fillStyle = '#1a1a1a'; g.fillRect(M, top + 31, Wt, 2);
+  let x = M;
+  const xs = cols.map(c => { const a = x; x += c[1]; return a; });
+  cols.forEach((c, i) => txt(c[0], c[2] === 'r' ? xs[i] + c[1] - 8 : xs[i] + 8, top + 21, '600 12px ' + F, '#5f5e5a', c[2]));
+  d.filas.forEach(function(r, i) {
+    const y = top + 33 + i * rowH, p = infPctLim_(r.max);
+    if (i % 2) { g.fillStyle = '#faf9f6'; g.fillRect(M, y, Wt, rowH); }
+    const c1 = y + 26;
+    txt(i + 1, xs[0] + cols[0][1] - 8, c1, '13px ' + F, '#5f5e5a', 'r');
+    txt(r.c, xs[1] + 8, c1, '600 14px ' + F, '#1a1a1a', 'l', cols[1][1] - 16);
+    txt(r.n, xs[2] + cols[2][1] - 8, c1, '700 14px ' + F, '#1a1a1a', 'r');
+    if (r.max) {
+      txt('+' + r.max.exc + ' km/h', xs[3] + cols[3][1] - 8, y + 19, '700 14px ' + F, '#1a1a1a', 'r');
+      if (r.max.vel != null && r.max.lim != null) txt(r.max.vel + ' en zona de ' + r.max.lim, xs[3] + cols[3][1] - 8, y + 35, '11px ' + F, '#888780', 'r');
+    } else txt('—', xs[3] + cols[3][1] - 8, c1, '14px ' + F, '#888780', 'r');
+    txt(p != null ? '+' + p + '%' : '—', xs[4] + cols[4][1] - 8, c1, '700 14px ' + F, p != null ? '#A32D2D' : '#888780', 'r');
+    // Medida tomada, en hasta dos líneas.
+    const med = infMedidaTxt_(r), anchoM = cols[5][1] - 16, colM = r.medidas.length ? '#1a1a1a' : '#888780';
+    g.font = '12px ' + F;
+    const lin = [''];
+    med.split(' ').forEach(function(w) {
+      const t = lin[lin.length - 1] ? lin[lin.length - 1] + ' ' + w : w;
+      if (g.measureText(t).width > anchoM && lin[lin.length - 1]) lin.push(w); else lin[lin.length - 1] = t;
+    });
+    if (lin.length > 2) { lin[1] = lin.slice(1).join(' '); lin.length = 2; }
+    if (lin.length === 1) txt(lin[0], xs[5] + 8, c1, '12px ' + F, colM, 'l', anchoM);
+    else { txt(lin[0], xs[5] + 8, y + 18, '12px ' + F, colM, 'l', anchoM); txt(lin[1], xs[5] + 8, y + 33, '12px ' + F, colM, 'l', anchoM); }
+    g.fillStyle = '#e6e4dd'; g.fillRect(M, y + rowH - 1, Wt, 1);
+  });
+  if (!d.filas.length) txt('Sin excesos con conductor identificado.', M + 8, top + 60, '14px ' + F, '#888780');
+  let yf = top + 33 + rowH * n + 22;
+  if (d.nSinCond) { txt('Además, ' + d.nSinCond + (d.nSinCond === 1 ? ' exceso' : ' excesos') + ' sin conductor identificado.', M, yf, '12px ' + F, '#5f5e5a'); yf += 24; }
+  txt(d.conteo, M, yf, '11px ' + F, '#888780', 'l', Wt);
+
+  cv.toBlob(function(blob) {
+    if (!blob) { infDiaMsg_('No se pudo generar la imagen.'); return; }
+    document.getElementById('infDiaImg').src = URL.createObjectURL(blob);
+    document.getElementById('infDiaImgBox').style.display = '';
+    try {
+      navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+        .then(() => infDiaMsg_('Imagen copiada: pégala en WhatsApp con Ctrl+V.'), () => infDiaMsg_('Imagen lista abajo: clic derecho → Copiar imagen.'));
+    } catch (e) { infDiaMsg_('Imagen lista abajo: clic derecho → Copiar imagen.'); }
+  }, 'image/png');
+}
+
+// ---------------------------------------------------------- Vista semanal y mensual
+function infRenderSem_(xs, ini, conteo) {
+  const doc = document.getElementById('infDoc');
+  const vS = document.getElementById('infSemana').value, vM = document.getElementById('infMes').value;
+  if (!vS || !vM) {
+    infGraficos = [];
+    doc.innerHTML = '<div style="padding:24px;color:var(--text-3)">La medición empezó el ' + infFechaTxt_(ini) + ': todavía no hay ' + (!vS ? 'una semana cerrada' : 'un mes cerrado') + ' para el informe. Mientras tanto, usa el informe diario.</div>';
+    return;
+  }
+  const entre = (a, b) => xs.filter(o => o.f >= a && o.f < b);
+
+  // Semana elegida y hasta 7 anteriores, solo desde el inicio de la medición
+  const ps = vS.split('-').map(Number), lun = new Date(ps[0], ps[1] - 1, ps[2]);
+  const sem = [];
+  for (let k = 7; k >= 0; k--) {
+    const l = infMas_(lun, -7 * k); if (infMas_(l, 7) <= ini) continue;
+    sem.push([infSemTxt_(l), entre(l, infMas_(l, 7)).length, l < ini]);
+  }
+  const W = entre(lun, infMas_(lun, 7));
+  const semAntOk = infMas_(lun, -7) >= ini;
+
+  // Mes elegido y hasta 5 anteriores
+  const pm = vM.split('-').map(Number);
+  const iniMes = new Date(pm[0], pm[1], 1), finMes = new Date(pm[0], pm[1] + 1, 1), iniAnt = new Date(pm[0], pm[1] - 1, 1);
+  const mes = [];
+  for (let k = 5; k >= 0; k--) {
+    const a = new Date(pm[0], pm[1] - k, 1), b = new Date(pm[0], pm[1] - k + 1, 1); if (b <= ini) continue;
+    mes.push([mesesShort[a.getMonth()], entre(a, b).length, a < ini]);
+  }
+  const M = entre(iniMes, finMes), Mant = entre(iniAnt, iniMes);
+  const mesAntOk = iniAnt >= ini;
+  const nomMes = meses[pm[1]], nomAnt = meses[iniAnt.getMonth()], txtSem = infSemTxt_(lun);
+  const semParcial = lun < ini, mesParcial = iniMes < ini;
+
+  const sAct = W.length, sAnt = semAntOk ? sem[sem.length - 2][1] : null;
+  const mAct = M.length, mAnt = mesAntOk ? Mant.length : null;
+  const pS = semAntOk ? infPct_(sAct, sAnt) : null, pM = mesAntOk ? infPct_(mAct, mAnt) : null;
+  const frase = (p, que) => infSigno_(p) + ' ' + que;
+  let titular;
+  if (pS == null && pM == null) titular = sAct + ' excesos en la semana y ' + mAct + ' en ' + nomMes;
+  else if (pS == null || pM == null) titular = (pS != null ? 'Semana: ' + frase(pS, 'respecto de la anterior') : 'Mes: ' + frase(pM, 'respecto de ' + nomAnt));
+  else if (pS <= 0 && pM <= 0 && (pS < 0 || pM < 0)) titular = 'Los excesos van a la baja: ' + frase(pS, 'en la semana') + ' y ' + frase(pM, 'en el mes');
+  else if (pS >= 0 && pM >= 0 && (pS > 0 || pM > 0)) titular = 'Los excesos subieron: ' + frase(pS, 'en la semana') + ' y ' + frase(pM, 'en el mes');
+  else titular = 'Excesos: ' + frase(pS, 'en la semana') + ' y ' + frase(pM, 'en el mes');
+  const cls = p => p == null ? '' : p < 0 ? 'inf-baja' : p > 0 ? 'inf-sube' : '';
+  const bloque = (t, sub, a, b, ref, p) => '<div><h3>' + t + ' <span>· ' + sub + '</span></h3><div class="inf-cif">' +
+    '<div><b>' + a + '</b><small>excesos</small></div><div><b>' + (b == null ? '—' : b) + '</b><small>' + (b == null ? 'sin medición previa' : ref) + '</small></div>' +
+    '<div><b class="' + cls(p) + '">' + infSigno_(p) + '</b><small>variación</small></div></div></div>';
+
+  // Hora y día del mes
+  const horas = new Array(24).fill(0), dias = new Array(7).fill(0);
+  M.forEach(o => { horas[o.f.getHours()]++; dias[(o.f.getDay() + 6) % 7]++; });
+  const topH = horas.map((v, i) => [v, i]).filter(a => a[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, 4).map(a => a[1]);
+  const sumTop = topH.reduce((a, i) => a + horas[i], 0);
+  const dMax = dias.indexOf(Math.max.apply(null, dias));
+
+  // Por jefe
+  const porJefe = {};
+  M.forEach(o => { const j = estVacio_(o.x.jefe); (porJefe[j] = porJefe[j] || [0, 0])[0]++; });
+  if (mesAntOk) Mant.forEach(o => { const j = estVacio_(o.x.jefe); (porJefe[j] = porJefe[j] || [0, 0])[1]++; });
+  const jefes = Object.keys(porJefe).map(j => ({ j: j, n: porJefe[j][0], a: porJefe[j][1] })).filter(r => r.n).sort((a, b) => b.n - a.n);
+  const maxJ = Math.max(1, ...jefes.map(r => r.n));
+
+  // Conductores del mes
+  const conds = infPorConductor_(M);
+  const semPor = {}, antPor = {};
+  W.forEach(o => { semPor[o.x.conductor] = (semPor[o.x.conductor] || 0) + 1; });
+  Mant.forEach(o => { antPor[o.x.conductor] = (antPor[o.x.conductor] || 0) + 1; });
+  const nSinCond = M.filter(o => infSinCond_(o.x.conductor)).length;
+  const dif = d => d < 0 ? '<span class="est-down">▼ ' + (-d) + '</span>' : d > 0 ? '<span class="est-up">▲ ' + d + '</span>' : '<span class="est-eq">=</span>';
+  // Conductores escritos como explicación (más fácil de leer que una tabla).
+  const plural = (n, s, p) => n + ' ' + (n === 1 ? s : p);
+  const top10 = conds.slice(0, 10);
+  const enTop = top10.reduce((a, r) => a + r.n, 0);
+  const equiposTop = {};
+  top10.forEach(r => { equiposTop[r.jefe] = (equiposTop[r.jefe] || 0) + 1; });
+  const eqOrden = Object.keys(equiposTop).sort((a, b) => equiposTop[b] - equiposTop[a]);
+  const condIntro = conds.length
+    ? 'En ' + nomMes + ' hubo <b>' + plural(conds.length, 'conductor', 'conductores') + '</b> con excesos. Los ' + top10.length + ' que más se repiten suman <b>' + enTop + ' de los ' + M.length + ' excesos</b> del mes (' + Math.round(enTop * 100 / Math.max(1, M.length)) + '%)' +
+      (eqOrden.length ? '; ' + (eqOrden.length === 1 ? 'todos son del equipo de ' + exEsc(eqOrden[0]) : 'la mayoría son del equipo de <b>' + exEsc(eqOrden[0]) + '</b> (' + equiposTop[eqOrden[0]] + ' de ' + top10.length + ')') : '') + '.'
+    : '';
+  const condItems = top10.map(function(r) {
+    const s = semPor[r.c] || 0, a = antPor[r.c] || 0, p = infPctLim_(r.max);
+    let t = '<b>' + exEsc(r.c) + '</b> <span class="inf-eq">equipo de ' + exEsc(r.jefe) + '</span><br>' +
+      'Tuvo <b>' + plural(r.n, 'exceso', 'excesos') + '</b> en ' + nomMes + (s ? ', ' + s + ' de ellos en la semana del ' + txtSem : '') + '.';
+    if (mesAntOk) t += a ? (r.n < a ? ' <span class="est-down">Bajó desde ' + a + ' en ' + nomAnt + '.</span>' : r.n > a ? ' <span class="est-up">Subió desde ' + a + ' en ' + nomAnt + '.</span>' : ' Igual que en ' + nomAnt + '.') : ' <span class="est-up">No tuvo excesos en ' + nomAnt + '.</span>';
+    if (r.max) t += ' Su mayor exceso fue <b>' + (r.max.vel != null ? r.max.vel + ' km/h' : '+' + r.max.exc + ' km/h') + (r.max.lim != null ? ' en una zona de ' + r.max.lim : '') + '</b>' +
+      (r.max.vel != null ? ': ' + r.max.exc + ' km/h sobre el límite' : '') + (p != null ? ' (<b style="color:var(--danger-fg)">' + p + '% más</b> que lo permitido)' : '') + '.';
+    return '<li>' + t + '</li>';
+  }).join('');
+  const filas = condItems;
+
+  const hayParcial = sem.some(s => s[2]) || mes.some(m => m[2]);
+  const leyenda = (a, b) => '<div class="est-leyenda"><span><i style="background:var(--info-fg)"></i>' + a + '</span><span><i style="background:var(--border-2)"></i>' + b + '</span>' +
+    (hayParcial ? '<span><i style="background:var(--border-2);opacity:.45"></i>* Parcial: la medición empezó a mitad del período</span>' : '') +
+    '<span><i style="height:0;border-top:2px dashed var(--text);border-radius:0;vertical-align:3px;width:16px"></i>Tendencia</span></div>';
+  const vacio = '<div style="padding:24px;text-align:center;color:var(--text-3)">No hay excesos en ' + nomMes + '.</div>';
+  const hDesc = topH.length
+    ? 'Excesos de ' + nomMes + ' según la hora del día en que ocurrieron. Las <b>barras naranjas son las ' + topH.length + ' horas con más excesos</b> (' + topH.slice().sort((a, b) => a - b).map(h => h + ':00').join(', ') + ') y concentran el ' + Math.round(sumTop * 100 / M.length) + '% del mes. En esos horarios conviene reforzar los recordatorios a los conductores.'
+    : 'Excesos de ' + nomMes + ' según la hora del día.';
+  const nSemAnt = sem.length - 1, nMesAnt = mes.length - 1;
+
+  // Resumen escrito: lo mismo que dicen las cifras y los gráficos, en palabras.
+  const cambio = (act, ant, p, que) => ant == null
+    ? ''
+    : act < ant ? ', <span class="est-down">' + (ant - act) + ' menos que ' + que + ' (' + infSigno_(p) + ')</span>'
+    : act > ant ? ', <span class="est-up">' + (act - ant) + ' más que ' + que + ' (' + infSigno_(p) + ')</span>'
+    : ', igual que ' + que;
+  const listaY = a => a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1];
+  const jefeTop = jefes[0];
+  const resumen = [
+    'En la semana del ' + txtSem + ' hubo <b>' + plural(sAct, 'exceso', 'excesos') + '</b>' + cambio(sAct, sAnt, pS, 'la semana anterior') + (sAnt == null ? ' (la semana anterior no tuvo medición completa)' : '') + '.',
+    'En ' + nomMes + ' se registraron <b>' + plural(mAct, 'exceso', 'excesos') + '</b>' + cambio(mAct, mAnt, pM, nomAnt) +
+      (mAnt == null ? '; no se compara con ' + nomAnt + ' porque la medición empezó el ' + infFechaTxt_(ini) : '') + '.',
+    M.length ? 'La mayoría ocurre a las ' + listaY(topH.slice().sort((a, b) => a - b).map(h => h + ':00')) + ' (' + Math.round(sumTop * 100 / M.length) + '% del mes), y el día con más excesos es el ' + INF_DIAS[dMax].toLowerCase() + '.' : '',
+    jefeTop ? 'El equipo con más excesos es el de <b>' + exEsc(jefeTop.j) + '</b>, con ' + jefeTop.n + ' (' + Math.round(jefeTop.n * 100 / M.length) + '% del mes).' : '',
+    conds.length ? 'El conductor con más excesos es <b>' + exEsc(conds[0].c) + '</b>, con ' + conds[0].n + '.' : ''
+  ].filter(Boolean).join(' ');
+
+  doc.innerHTML =
+    '<div class="marca">On Street · <b>Informe de excesos de velocidad</b></div>' +
+    '<p class="periodo">Semana del ' + txtSem + ' y mes de ' + nomMes + ' de ' + pm[0] + ' · medición desde el ' + infFechaTxt_(ini) + ' · generado el ' + new Date().toLocaleDateString('es-CL') + '</p>' +
+    '<h1>' + titular + '</h1>' +
+    '<div class="inf-res">' + bloque('Semana', txtSem + (semParcial ? ' (parcial)' : ''), sAct, sAnt, 'semana anterior', pS) + bloque('Mes', nomMes + (mesParcial ? ' (parcial)' : ''), mAct, mAnt, nomAnt, pM) + '</div>' +
+    '<div class="inf-sec inf-resumen"><h2>En resumen</h2><p class="inf-texto">' + resumen + '</p></div>' +
+
+    '<div class="inf-sec"><h2>Comparación semanal</h2>' +
+    '<p class="inf-lee">Cada barra es la cantidad de excesos de una semana, de lunes a domingo, desde que empezó la medición. La <b>barra naranja es la semana de este informe</b> y las grises, ' + (nSemAnt ? 'las ' + nSemAnt + ' semanas anteriores' : 'las anteriores (aún no hay)') + '. La <b>línea punteada es la tendencia</b>: si baja de izquierda a derecha, los excesos están disminuyendo.</p>' +
+    '<div class="inf-graf"><svg id="infGSem" role="img"></svg><div class="inf-tip"></div></div>' + leyenda('Semana del informe', 'Semanas anteriores') + '</div>' +
+
+    '<div class="inf-sec"><h2>Comparación mensual</h2>' +
+    '<p class="inf-lee">Lo mismo, pero por mes: la <b>barra naranja es ' + nomMes + '</b>' + (nMesAnt ? ' y las grises, los meses anteriores desde el inicio de la medición' : '. Aún no hay meses anteriores medidos para comparar') + '. Sirve para ver si la baja de la semana es algo puntual o se mantiene en el tiempo.</p>' +
+    (nMesAnt
+      ? '<div class="inf-graf"><svg id="infGMes" role="img"></svg><div class="inf-tip"></div></div>' + leyenda('Mes del informe', 'Meses anteriores')
+      : '<div class="inf-aviso">' + infCap_(nomMes) + ' es el primer mes con medición (' + mAct + ' excesos' + (mesParcial ? ', desde el ' + infFechaTxt_(ini) : '') + '). El gráfico mensual aparecerá cuando haya al menos dos meses medidos.</div>') + '</div>' +
+
+    '<div class="inf-sec"><h2>¿A qué hora ocurren?</h2><p class="inf-lee">' + hDesc + '</p>' +
+    (M.length ? '<div class="inf-graf"><svg id="infGHora" role="img"></svg><div class="inf-tip"></div></div>' : vacio) + '</div>' +
+
+    '<div class="inf-sec inf-dos"><div><h2>¿Qué día de la semana?</h2>' +
+    '<p class="inf-lee">Excesos de ' + nomMes + ' por día de la semana.' + (M.length ? ' El día con más excesos es el <b>' + INF_DIAS[dMax].toLowerCase() + '</b>.' : '') + '</p>' +
+    (M.length ? '<div class="inf-graf"><svg id="infGDia" role="img"></svg><div class="inf-tip"></div></div>' : vacio) + '</div>' +
+    '<div><h2>¿Por jefe?</h2><p class="inf-lee">Excesos de ' + nomMes + ' de los conductores a cargo de cada jefe' + (mesAntOk ? ', y la variación respecto de ' + nomAnt : '') + '.</p>' +
+    (jefes.length ? jefes.map(r => '<div class="est-hbar" style="grid-template-columns:minmax(80px,150px) minmax(40px,1fr) 34px 48px"><span class="lbl" title="' + exEsc(r.j) + '">' + exEsc(r.j) + '</span><div class="est-barra" style="min-width:0"><span style="width:' + (r.n * 100 / maxJ) + '%;background:var(--info-fg)"></span></div><span class="val">' + r.n + '</span><span class="' + (!mesAntOk ? 'est-eq' : r.n < r.a ? 'est-down' : r.n > r.a ? 'est-up' : 'est-eq') + '" style="text-align:right;font-size:12px">' + (mesAntOk ? infSigno_(infPct_(r.n, r.a)) : '') + '</span></div>').join('') : vacio) +
+    '</div></div>' +
+
+    '<div class="inf-sec"><h2>Conclusiones</h2><div class="inf-concl">' +
+    '<div><small>Esta semana (' + txtSem + ')</small><b>' + sAct + '</b> <span>excesos · ' + (sAnt != null ? sAnt + ' la semana anterior' : 'sin medición la semana anterior') + '</span></div>' +
+    '<div><small>Este mes (' + nomMes + ')</small><b>' + mAct + '</b> <span>excesos · ' + (mAnt != null ? mAnt + ' en ' + nomAnt : 'sin medición en ' + nomAnt) + '</span></div></div></div>' +
+
+    '<div class="inf-sec inf-sec-cond"><h2>Excesos de velocidad del conductor en el período</h2>' +
+    '<p class="inf-lee">Los ' + top10.length + ' conductores con más excesos en ' + nomMes + ', de mayor a menor. Para cada uno se indica su mayor exceso: a qué velocidad iba, en qué zona, cuántos km/h sobre el límite y cuánto más rápido que lo permitido, en porcentaje.' +
+    (mesAntOk ? '' : ' No se compara con ' + nomAnt + ' porque ese mes no tuvo medición completa.') + '</p>' +
+    (filas ? '<p class="inf-texto">' + condIntro + (nSinCond ? ' Además hubo ' + plural(nSinCond, 'exceso', 'excesos') + ' sin conductor identificado.' : '') + '</p><ol class="inf-cond">' + filas + '</ol>' : vacio) + '</div>' +
+
+    '<p class="inf-nota">' + conteo + ' Semanas de lunes a domingo. La medición comenzó el ' + infFechaTxt_(ini) + '; los períodos anteriores no se muestran y los que empezaron a medias se marcan como parciales (*) y no se comparan. Fuente: hoja «Excesos de velocidad» del Unificador.</p>';
+
+  const serieTip = d => i => d[i][0] + (d[i][2] ? ' (parcial)' : '') + ': ' + d[i][1] + ' excesos' + (i > 0 && !d[i - 1][2] ? ' (' + infSigno_(infPct_(d[i][1], d[i - 1][1])) + ' vs anterior)' : '');
+  const horasD = horas.map((v, h) => [String(h).padStart(2, '0') + ':00', v]);
+  const diasD = dias.map((v, i) => [EST_DIAS[i], v]);
+  infGraficos = [
+    ['infGSem', sem, { on: i => i === sem.length - 1, trend: true, negrita: true, val: () => true, et: (i, Wd) => (Wd < 620 ? sem[i][0].split(/[– ]/)[0] : sem[i][0]) + (sem[i][2] ? '*' : '') }, serieTip(sem)],
+    ['infGMes', mes, { on: i => i === mes.length - 1, trend: true, negrita: true, val: () => true, et: i => mes[i][0] + (mes[i][2] ? '*' : '') }, serieTip(mes)],
+    ['infGHora', horasD, { on: i => topH.indexOf(i) >= 0, val: (i, cw) => cw > 24 || topH.indexOf(i) >= 0, et: (i, Wd) => i % (Wd < 560 ? 6 : 3) === 0 ? horasD[i][0] : '' }, i => horasD[i][0] + '–' + String(i).padStart(2, '0') + ':59 · ' + horas[i] + ' excesos'],
+    ['infGDia', diasD, { on: i => i === dMax, val: () => true, et: i => diasD[i][0] }, i => INF_DIAS[i] + ': ' + dias[i] + ' excesos']
+  ].filter(g => document.getElementById(g[0]));
+  infGraficos.forEach(g => infTip_(document.getElementById(g[0]), g[3]));
+  infDibujar_();
+  if (!infRO && window.ResizeObserver) { infRO = new ResizeObserver(() => infDibujar_()); infRO.observe(doc); }
+}
+
+// anchoFijo: para imprimir, se dibuja al ancho de la hoja (los gráficos de la
+// fila de dos columnas, a la mitad).
+function infDibujar_(anchoFijo) {
+  infGraficos.forEach(function(g) {
+    const svg = document.getElementById(g[0]);
+    if (!svg || !svg.clientWidth) return;
+    const w = anchoFijo ? (svg.closest('.inf-dos') ? Math.round(anchoFijo / 2) - 12 : anchoFijo) : 0;
+    infBarras_(svg, g[1], g[2], w, anchoFijo ? 190 : 0);
+  });
+}
+
+// Barras verticales en SVG, dibujadas al ancho real; destaca las que op.on()
+// indica. datos[i][2] = true marca un período parcial (más tenue, fuera de la tendencia).
+function infBarras_(svg, datos, op, ancho, alto) {
+  const Wd = ancho || svg.clientWidth, H = alto || svg.clientHeight || 230, n = datos.length;
+  const pad = { l: 4, r: 4, t: 22, b: 30 };
+  const max = Math.max(1, ...datos.map(x => x[1])) * 1.12;
+  const cw = (Wd - pad.l - pad.r) / Math.max(n, 1), bw = Math.max(3, Math.min(54, cw * 0.64)), rr = Math.min(4, bw / 2);
+  const y = v => pad.t + (H - pad.t - pad.b) * (1 - v / max);
+  const cx = i => pad.l + cw * i + cw / 2;
+  let h = '<line x1="' + pad.l + '" x2="' + (Wd - pad.r) + '" y1="' + y(0) + '" y2="' + y(0) + '" stroke="var(--text-3)"/>', vals = '';
+  datos.forEach(function(d, i) {
+    const v = d[1], on = op.on(i), x0 = cx(i) - bw / 2, top = y(v);
+    if (v > 0) h += '<path' + (d[2] ? ' class="inf-parcial"' : '') + ' d="M' + x0 + ',' + y(0) + 'V' + (top + rr) + 'q0,-' + rr + ' ' + rr + ',-' + rr + 'h' + (bw - 2 * rr) + 'q' + rr + ',0 ' + rr + ',' + rr + 'V' + y(0) + 'Z" fill="' + (on ? 'var(--info-fg)' : 'var(--border-2)') + '"/>';
+    if (op.val(i, cw)) vals += '<text class="v' + (on ? ' on' : '') + '" x="' + cx(i) + '" y="' + (top - 6) + '" text-anchor="middle">' + v + '</text>';
+    const et = op.et(i, Wd);
+    if (et) h += '<text x="' + cx(i) + '" y="' + (H - pad.b + 18) + '" text-anchor="middle"' + (on && op.negrita ? ' style="fill:var(--text);font-weight:700"' : '') + '>' + exEsc(et) + '</text>';
+    h += '<rect x="' + (pad.l + cw * i) + '" y="' + pad.t + '" width="' + cw + '" height="' + (H - pad.t - pad.b) + '" fill="transparent" data-i="' + i + '"/>';
+  });
+  // Tendencia (mínimos cuadrados) con los períodos completos; hace falta al menos 3.
+  const pts = datos.map((d, i) => [i, d[1], d[2]]).filter(p => !p[2]);
+  if (op.trend && pts.length >= 3) {
+    const xm = pts.reduce((a, p) => a + p[0], 0) / pts.length, ym = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+    let nu = 0, de = 0;
+    pts.forEach(p => { nu += (p[0] - xm) * (p[1] - ym); de += (p[0] - xm) * (p[0] - xm); });
+    const m = nu / de, b = ym - m * xm, i0 = pts[0][0], i1 = pts[pts.length - 1][0];
+    h += '<line x1="' + cx(i0) + '" y1="' + y(b + m * i0) + '" x2="' + cx(i1) + '" y2="' + y(b + m * i1) + '" stroke="var(--text)" stroke-width="2" stroke-dasharray="6 5" pointer-events="none"/>';
+  }
+  svg.setAttribute('viewBox', '0 0 ' + Wd + ' ' + H);
+  svg.setAttribute('aria-label', datos.map(x => x[0] + ': ' + x[1]).join(', '));
+  svg.innerHTML = h + vals;
+}
+
+function infTip_(svg, texto) {
+  const tip = svg.nextElementSibling;
+  svg.addEventListener('pointermove', function(e) {
+    const i = e.target.dataset ? e.target.dataset.i : null;
+    if (i == null) { tip.style.display = 'none'; return; }
+    tip.textContent = texto(+i);
+    const b = svg.getBoundingClientRect();
+    tip.style.left = Math.min(Math.max(e.clientX - b.left, 80), b.width - 80) + 'px';
+    tip.style.top = (e.clientY - b.top) + 'px';
+    tip.style.display = 'block';
+  });
+  svg.addEventListener('pointerleave', function() { tip.style.display = 'none'; });
+}
+
 // Distancia en metros entre dos puntos [lat, lng].
 function exDistM_(a, b) {
   const R = 6371000, r = Math.PI / 180;
@@ -3178,6 +3837,7 @@ function exRenderDetalle_() {
     const bg = x.decision === 'Validado' ? 'var(--ok-bg)' : x.decision === 'Desestimado' ? 'var(--surface-2)' : 'var(--warn-bg)';
     estado = '<div class="ex-estado" style="background:' + bg + '"><b>' + exEsc(x.decision) + '</b>' +
       (x.revisadoPor ? ' por ' + exEsc(x.revisadoPor) : '') + (x.fechaRevision ? ' el ' + exEsc(x.fechaRevision) : '') +
+      (x.medida ? '<div style="margin-top:3px;color:var(--text-2)">Medida tomada: ' + exEsc(x.medida) + '</div>' : '') +
       (x.motivo ? '<div style="margin-top:3px;color:var(--text-2)">Motivo: ' + exEsc(x.motivo) + '</div>' : '') + '</div>';
   }
 
@@ -3186,7 +3846,11 @@ function exRenderDetalle_() {
     const motivos = (exData.motivos || []);
     const enLista = x.motivo && motivos.indexOf(x.motivo) >= 0;
     const otro = x.motivo && !enLista;
+    const medidas = exMedidas_();
+    const mi = exMedidaActual_(x);
     decidir = '<div class="ex-decidir">' +
+      '<label>Medida tomada <span style="font-weight:400;color:var(--text-3)">· obligatoria al validar (teclas 1 a 4)</span></label>' +
+      '<div class="ex-medidas">' + medidas.map((m, i) => '<button type="button" class="ex-medida' + (i === mi ? ' sel' : '') + '" data-i="' + i + '" onclick="exElegirMedida(' + i + ')"><b>' + (i + 1) + '</b><span>' + exEsc(m.replace(/^\d+\.\s*/, '')) + '</span></button>').join('') + '</div>' +
       '<label for="exMotivo">Motivo / descargo</label>' +
       '<select id="exMotivo" onchange="exMotivoCambio()">' +
       '<option value="">Elige un motivo…</option>' +
@@ -3198,7 +3862,7 @@ function exRenderDetalle_() {
       '<button class="ex-btn ex-btn-des" onclick="exDecidir(\'Desestimado\')">Desestimar<span class="ex-kbd">D</span></button>' +
       (x.decision !== 'En revisión' ? '<button class="ex-btn ex-btn-sec" onclick="exDecidir(\'En revisión\')">Dejar en revisión</button>' : '') +
       (!exEsPendiente_(x) || x.decision === 'En revisión' ? '<button class="ex-btn ex-btn-sec" onclick="exDecidir(\'Pendiente\')">Volver a pendiente</button>' : '') +
-      '</div><div class="ex-msg" id="exMsg" style="color:var(--text-3)">Para desestimar hay que indicar el motivo. Sin motivo, la hoja marca el registro como "Falta motivo / descargo".</div></div>';
+      '</div><div class="ex-msg" id="exMsg" style="color:var(--text-3)">Para validar hay que elegir la medida tomada; para desestimar, el motivo. Sin motivo, la hoja marca el registro como "Falta motivo / descargo".</div></div>';
   } else {
     decidir = '<div class="ex-decidir"><div class="ex-msg" style="color:var(--text-3)">Solo ' + exEsc(x.jefe && x.jefe !== 'Sin asignación' ? x.jefe : 'el jefe del móvil') + ' o gerencia / prevención de riesgos pueden decidir o verificar este exceso.</div></div>';
   }
@@ -3356,6 +4020,22 @@ function exMotivoActual_() {
   return sel.value;
 }
 
+// Medidas tomadas al validar (la lista viene del backend; esta es de respaldo).
+const EX_MEDIDAS_ = [
+  '1. Llamado de atención verbal',
+  '2. Llamado de atención escrito por correo',
+  '3. Carta de amonestación interna',
+  '4. Carta de amonestación con copia a la inspección del trabajo'
+];
+let exMedidaSel = { id: null, i: -1 };   // elección aún no guardada, del exceso visible
+function exMedidas_() { return (exData && exData.medidas && exData.medidas.length) ? exData.medidas : EX_MEDIDAS_; }
+function exMedidaActual_(x) { return exMedidaSel.id === x.id ? exMedidaSel.i : exMedidas_().indexOf(x.medida || ''); }
+function exElegirMedida(i) {
+  if (!exSelId) return;
+  exMedidaSel = { id: exSelId, i: i };
+  document.querySelectorAll('#exDetalle .ex-medida').forEach(b => b.classList.toggle('sel', +b.dataset.i === i));
+}
+
 function exDecidir(decision) {
   if (exGuardando || !exData || !exSelId) return;
   const x = exData.excesos.find(e => e.id === exSelId);
@@ -3368,6 +4048,15 @@ function exDecidir(decision) {
     document.getElementById('exMotivo').focus();
     return;
   }
+  const mi = exMedidaActual_(x);
+  const medida = decision === 'Validado' && mi >= 0 ? exMedidas_()[mi] : '';
+  if (decision === 'Validado' && !medida) {
+    msg.style.color = 'var(--danger-fg)';
+    msg.textContent = 'Elige la medida tomada (1 a 4) para validar.';
+    const b = document.querySelector('#exDetalle .ex-medida');
+    if (b) b.focus();
+    return;
+  }
 
   // Posición actual en la lista, para seguir con el siguiente al terminar.
   const antes = exFiltrados_();
@@ -3378,12 +4067,14 @@ function exDecidir(decision) {
   msg.style.color = 'var(--text-3)';
   msg.textContent = 'Guardando en la hoja…';
 
-  exLlamar_('exceso_decidir', { token: sessionToken || null, id: x.id, fila: x.fila, decision: decision, motivo: motivo })
+  exLlamar_('exceso_decidir', { token: sessionToken || null, id: x.id, fila: x.fila, decision: decision, motivo: motivo, medida: medida })
     .then(function(r) {
       if (esSesionVencida_(r)) { sesionVencida_(); return; }
       if (!r || r.error) throw new Error((r && r.error) || 'Sin respuesta del servidor');
       x.decision = r.decision;
       x.motivo = r.motivo;
+      x.medida = r.medida || '';
+      exMedidaSel = { id: null, i: -1 };
       x.revisadoPor = r.revisadoPor;
       x.fechaRevision = r.fechaRevision;
       x.fila = r.fila;
@@ -3430,7 +4121,10 @@ document.addEventListener('keydown', function(ev) {
   if (!tab || !tab.classList.contains('active') || !exData) return;
   const tag = (ev.target.tagName || '').toLowerCase();
   if (tag === 'input' || tag === 'select' || tag === 'textarea' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  // Los atajos son de la bandeja: en Estadísticas, Informe o MLP no deben decidir nada.
+  if (exSeccionActual !== 'general') return;
   const k = ev.key.toLowerCase();
+  if (k >= '1' && k <= '4' && document.querySelector('#exDetalle .ex-medida')) { ev.preventDefault(); exElegirMedida(+k - 1); return; }
   if (k === 'v') { ev.preventDefault(); exDecidir('Validado'); return; }
   if (k === 'd') { ev.preventDefault(); exDecidir('Desestimado'); return; }
   if (k === 'arrowdown' || k === 'j' || k === 'arrowup' || k === 'k') {

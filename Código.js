@@ -22,7 +22,33 @@ const INICIOS_NUEVO_TAB = 'Inicio';                 // en SHEETS.iniciosNuevo
 const FINALIZADOS_SHEET_TAB = 'Finalizados';        // en SHEETS.finalizados
 const FINALIZADOS_FILAS_RECIENTES = 3000;           // la hoja es enorme: solo se leen las últimas filas
 
-const SUPERVISIONES_TAB = 'Resumen Supervisiones 2026';
+// La pestaña de supervisiones cambia cada año ("Resumen Supervisiones 2026",
+// "Resumen Supervisiones 2027", ...). Se usa la del año en curso y, si todavía
+// no existe (primeros días de enero), la del año anterior.
+const SUPERVISIONES_TAB_PREFIX = 'Resumen Supervisiones ';
+
+function supervisionesTab_(ss) {
+  ss = ss || SpreadsheetApp.openById(SHEETS.supervisiones);
+  const anio = new Date().getFullYear();
+  if (ss.getSheetByName(SUPERVISIONES_TAB_PREFIX + anio)) return SUPERVISIONES_TAB_PREFIX + anio;
+  if (ss.getSheetByName(SUPERVISIONES_TAB_PREFIX + (anio - 1))) return SUPERVISIONES_TAB_PREFIX + (anio - 1);
+  return SUPERVISIONES_TAB_PREFIX + anio;
+}
+
+// Igual para el Panel Flota: "Panel 2026", "Panel 2027", ... Antes se leía la
+// primera pestaña, que obligaba a reordenarlas a mano al cambiar de año.
+function hojaPanelFlota_(ss) {
+  const anio = new Date().getFullYear();
+  return ss.getSheetByName('Panel ' + anio) ||
+         ss.getSheetByName('Panel ' + (anio - 1)) ||
+         ss.getSheets()[0];
+}
+
+// Registros de prueba (p. ej. cliente "Cliente Prueba RV" o ID con "PRUEBA")
+// que se cargan en las hojas reales y no deben aparecer en el dashboard.
+function esRegistroPrueba_(valores) {
+  return valores.some(function(v){ return /\bprueba\b/.test(normalize_(v)); });
+}
 const FINALIZADOS_TAB = 'Finalizados Dashboard'; // pestaña interna en Unificador
 const CACHE_DURATION_SECONDS = 300;
 const CACHE_GPS_SECONDS = 60;
@@ -270,7 +296,7 @@ function doGet(e) {
     } else if (source === 'exceso_decidir') {
       result = decidirExcesoVelocidad({
         token: params.token || null, id: params.id || '', fila: params.fila || '',
-        decision: params.decision || '', motivo: params.motivo || ''
+        decision: params.decision || '', motivo: params.motivo || '', medida: params.medida || ''
       });
 
     } else if (source === 'exceso_verificar') {
@@ -510,7 +536,7 @@ function buscarFilaMarcador_(values, textoMarcador) {
 
 function readFlotaPanel() {
   const ss = SpreadsheetApp.openById(SHEETS.flotaPanel);
-  const sheet = ss.getSheets()[0];
+  const sheet = hojaPanelFlota_(ss);
   const values = sheet.getDataRange().getValues();
   const C = FLOTA_PANEL_COL_;
 
@@ -583,7 +609,7 @@ function actualizarFlotaMes(params) {
   if (!fila || fila < 2 || mesIdx < 0) return { error: 'parametros_invalidos' };
 
   const ss = SpreadsheetApp.openById(SHEETS.flotaPanel);
-  const sheet = ss.getSheets()[0];
+  const sheet = hojaPanelFlota_(ss);
   const col = FLOTA_PANEL_COL_.mesInicio + mesIdx + 1; // 1-based para getRange
   sheet.getRange(fila, col).setValue(valor);
   CacheService.getScriptCache().remove('os_v20_flota_panel');
@@ -2684,6 +2710,11 @@ function readRouteEvents(ss, sheetName, targetDate, colMap) {
 
   if (idx.fecha === -1) throw new Error('Columna "' + colMap.fecha + '" no encontrada en ' + sheetName);
 
+  // Columnas donde se marcan los registros de prueba (aunque el colMap no las pida)
+  const colsPrueba = ['Id Item', 'ID', 'Cliente', 'Móvil']
+    .map(function(h){ return headers.indexOf(h); })
+    .filter(function(i){ return i >= 0; });
+
   const targetDay = formatDateISO(targetDate);
   const eventos = [];
   for (let i = 1; i < values.length; i++) {
@@ -2693,6 +2724,7 @@ function readRouteEvents(ss, sheetName, targetDate, colMap) {
     const fecha = parseFlexibleDate(fechaRaw);
     if (!fecha || isNaN(fecha.getTime())) continue;
     if (formatDateISO(fecha) !== targetDay) continue;
+    if (esRegistroPrueba_(colsPrueba.map(function(c){ return row[c]; }))) continue;
 
     const evt = { fecha: targetDay, rowIdx: i + 1 };
     Object.keys(idx).forEach(field => {
@@ -3361,7 +3393,8 @@ function readSupervisiones(flotaInfo) {
     };
   });
 
-  const anio = SUPERVISIONES_TAB.match(/\d{4}/) ? SUPERVISIONES_TAB.match(/\d{4}/)[0] : '';
+  const anio = PropertiesService.getScriptProperties().getProperty('SUPERVISIONES_ANIO') ||
+               String(new Date().getFullYear());
 
   return {
     moviles: moviles,
@@ -4082,8 +4115,11 @@ function sincronizarSupervisionesASupabase() {
   }
 
   const ss = SpreadsheetApp.openById(SHEETS.supervisiones);
-  const sheet = ss.getSheetByName(SUPERVISIONES_TAB);
-  if (!sheet) throw new Error('Pestaña "' + SUPERVISIONES_TAB + '" no encontrada');
+  const supTab = supervisionesTab_(ss);
+  const sheet = ss.getSheetByName(supTab);
+  if (!sheet) throw new Error('Pestaña "' + supTab + '" no encontrada');
+  // El dashboard lee de Supabase y no abre la hoja: se guarda el año para mostrarlo.
+  PropertiesService.getScriptProperties().setProperty('SUPERVISIONES_ANIO', supTab.match(/\d{4}/)[0]);
   const values = sheet.getDataRange().getValues();
   if (values.length < 2) { Logger.log('sincronizarSupervisionesASupabase: hoja vacía'); return; }
 
@@ -4190,7 +4226,7 @@ function sincronizarSupervisionesASupabase() {
         if (fi < 0) fi = hr.indexOf('fecha de supervision');
         if (ci >= 0 && fi >= 0) { bHeaderRow = r; bIdxConcat = ci; bIdxFecha = fi; break; }
       }
-      const anioNum = parseInt((SUPERVISIONES_TAB.match(/\d{4}/) || [])[0] || '0', 10);
+      const anioNum = parseInt((supTab.match(/\d{4}/) || [])[0] || '0', 10);
       const countByKeyMonth = {};
       for (let i = bHeaderRow + 1; i < bv.length; i++) {
         const key = normalize_(bv[i][bIdxConcat]);
@@ -4913,7 +4949,7 @@ function debugSupervisiones() {
   // Para diagnóstico: mostrar también filas del sheet que NO matchearon contra la flota
   // (esto vive dentro de readSupervisiones; lo replicamos aquí sin re-leer)
   const ss = SpreadsheetApp.openById(SHEETS.supervisiones);
-  const sheet = ss.getSheetByName(SUPERVISIONES_TAB);
+  const sheet = ss.getSheetByName(supervisionesTab_(ss));
   const values = sheet.getDataRange().getValues();
   Logger.log('Filas totales del sheet: ' + values.length);
   Logger.log('Primera fila (headers): ' + JSON.stringify(values[0]));
@@ -5266,8 +5302,17 @@ const EXCESOS_HDR = {
   validadosCond: 'Excesos validados del conductor', viaOsm: 'Vía OSM (tipo de camino)',
   limOsm: 'Límite OSM (km/h)', nombreViaOsm: 'Nombre de la vía (OSM)',
   coincide: '¿Coincide con Tipo de exceso?', iaVeredicto: 'Veredicto sugerido (IA, sin foto)',
-  iaJust: 'Justificación IA', revisadoPor: 'Revisado por', fechaRevision: 'Fecha revisión'
+  iaJust: 'Justificación IA', revisadoPor: 'Revisado por', fechaRevision: 'Fecha revisión',
+  medida: 'Medida tomada'
 };
+// Medidas posibles al validar un exceso, de menor a mayor gravedad. Se guarda
+// el texto completo con su número en la columna "Medida tomada".
+const EXCESOS_MEDIDAS = [
+  '1. Llamado de atención verbal',
+  '2. Llamado de atención escrito por correo',
+  '3. Carta de amonestación interna',
+  '4. Carta de amonestación con copia a la inspección del trabajo'
+];
 
 function excesosHoja_() {
   const sh = SpreadsheetApp.openById(SHEETS.unificador).getSheetByName(EXCESOS_TAB);
@@ -5291,11 +5336,12 @@ function excesosColumnas_(sh) {
   return col;
 }
 
-// Crea "Revisado por" y "Fecha revisión" a la derecha de la última columna con
-// encabezado, si todavía no existen. Solo se llama al guardar una decisión.
+// Crea "Revisado por", "Fecha revisión" y "Medida tomada" a la derecha de la
+// última columna con encabezado, si todavía no existen. Solo se llama al
+// guardar una decisión.
 function excesosAsegurarColsRevision_(sh, col) {
   let ultima = col._ultima;
-  ['revisadoPor', 'fechaRevision'].forEach(function(k) {
+  ['revisadoPor', 'fechaRevision', 'medida'].forEach(function(k) {
     if (col[k]) return;
     ultima += 1;
     if (ultima > sh.getMaxColumns()) sh.insertColumnAfter(sh.getMaxColumns());
@@ -5526,6 +5572,7 @@ function getExcesosVelocidad(params) {
         evidencia: evidencia.length > 600 ? evidencia.slice(0, 600) + '…' : evidencia,
         motivo: t('motivo'),
         revisadoPor: t('revisadoPor'), fechaRevision: t('fechaRevision'),
+        medida: t('medida'),
         puedeDecidir: excesosPuedeDecidir_(usuario, jefe, correoKam)
       });
     });
@@ -5544,6 +5591,7 @@ function getExcesosVelocidad(params) {
   return {
     excesos: excesos,
     motivos: motivos,
+    medidas: EXCESOS_MEDIDAS,
     verificados: leerLimitesVerificados_(),
     usuario: {
       nombre: usuario.nombre, email: usuario.email, rol: usuario.rol,
@@ -5563,6 +5611,9 @@ function decidirExcesoVelocidad(params) {
   if (!id) return { error: 'Falta el ID del evento' };
   if (EXCESOS_DECISIONES.indexOf(decision) < 0) return { error: 'Decisión no válida' };
   if (decision === 'Desestimado' && !motivo) return { error: 'Para desestimar hay que indicar el motivo' };
+  // Al validar es obligatorio indicar la medida tomada con el conductor.
+  const medida = decision === 'Validado' ? String((params && params.medida) || '').trim() : '';
+  if (decision === 'Validado' && EXCESOS_MEDIDAS.indexOf(medida) < 0) return { error: 'Para validar hay que indicar la medida tomada' };
 
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(15000)) return { error: 'La hoja está ocupada, intenta de nuevo en unos segundos' };
@@ -5606,11 +5657,14 @@ function decidirExcesoVelocidad(params) {
     sh.getRange(fila, col.motivo).setValue(decision === 'Pendiente' ? '' : motivo);
     sh.getRange(fila, col.revisadoPor).setValue(quien);
     sh.getRange(fila, col.fechaRevision).setNumberFormat('dd/MM/yyyy HH:mm').setValue(ahora);
+    // La medida solo aplica a los validados: cualquier otra decisión la borra.
+    sh.getRange(fila, col.medida).setValue(medida);
     SpreadsheetApp.flush();
 
     return {
       ok: true, id: id, fila: fila, decision: decision,
       motivo: decision === 'Pendiente' ? '' : motivo,
+      medida: medida,
       revisadoPor: quien,
       fechaRevision: Utilities.formatDate(ahora, 'America/Santiago', 'dd/MM/yyyy HH:mm'),
       control: (function() {
