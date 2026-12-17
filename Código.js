@@ -5308,10 +5308,11 @@ const EXCESOS_HDR = {
 // Medidas posibles al validar un exceso, de menor a mayor gravedad. Se guarda
 // el texto completo con su número en la columna "Medida tomada".
 const EXCESOS_MEDIDAS = [
-  '1. Llamado de atención verbal',
-  '2. Llamado de atención escrito por correo',
-  '3. Carta de amonestación interna',
-  '4. Carta de amonestación con copia a la inspección del trabajo'
+  '1. Retroalimentación / conversación preventiva',
+  '2. Llamado de atención verbal',
+  '3. Llamado de atención escrito por correo',
+  '4. Carta de amonestación interna',
+  '5. Carta de amonestación con copia a la inspección del trabajo'
 ];
 
 function excesosHoja_() {

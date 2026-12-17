@@ -3329,7 +3329,8 @@ function infPorConductor_(lista) {
     r.n++; r.jefes[j] = (r.jefes[j] || 0) + 1;
     if (o.x.movil) r.moviles[o.x.movil] = 1;
     r.horas.push(o.f);
-    if (o.x.medida) r.medidas.push(o.x.medida); else if (o.x.decision !== 'Validado') r.pend++;
+    // Con el número de la lista actual (las guardadas antes de renumerar se reconocen por el texto).
+    if (o.x.medida) { const k = exMedidas_().findIndex(m => exSinNumero_(m) === exSinNumero_(o.x.medida)); r.medidas.push(k >= 0 ? exMedidas_()[k] : o.x.medida); } else if (o.x.decision !== 'Validado') r.pend++;
     if (o.x.exc != null && (!r.max || o.x.exc > r.max.exc)) r.max = o.x;
   });
   return Object.values(cond).map(function(r) {
@@ -3340,12 +3341,13 @@ function infPorConductor_(lista) {
   }).sort((a, b) => b.n - a.n || ((b.max && b.max.exc) || 0) - ((a.max && a.max.exc) || 0));
 }
 // Medida tomada del día para el conductor: la más severa (número más alto) entre
-// sus excesos validados, y cuántos siguen sin revisar.
+// sus excesos validados, y cuántos siguen sin revisar. Se ordena por el número,
+// pero se muestra solo el nombre de la medida.
 function infMedidaTxt_(r) {
   const m = r.medidas.slice().sort().pop() || '';
   const pend = r.pend ? r.pend + ' por revisar' : '';
   if (!m) return pend ? 'Pendiente (' + pend + ')' : 'Sin medida registrada';
-  return m + (r.medidas.length > 1 && new Set(r.medidas).size > 1 ? ' (la más alta)' : '') + (pend ? ' · ' + pend : '');
+  return exSinNumero_(m) + (r.medidas.length > 1 && new Set(r.medidas).size > 1 ? ' (la más grave)' : '') + (pend ? ' · ' + pend : '');
 }
 function infCeldaMax_(r) {
   return r.max ? '<b>+' + r.max.exc + ' km/h</b>' + (r.max.vel != null && r.max.lim != null ? '<span>' + r.max.vel + ' en zona de ' + r.max.lim + '</span>' : '') : '—';
@@ -3849,8 +3851,12 @@ function exRenderDetalle_() {
     const medidas = exMedidas_();
     const mi = exMedidaActual_(x);
     decidir = '<div class="ex-decidir">' +
-      '<label>Medida tomada <span style="font-weight:400;color:var(--text-3)">· obligatoria al validar (teclas 1 a 4)</span></label>' +
+      // Las medidas solo aparecen al validar: el primer "Validar" las muestra y
+      // el segundo ("Confirmar validación") guarda.
+      '<div class="ex-medidas-box" id="exMedidasBox" style="display:none">' +
+      '<label>¿Qué medida se tomó con el conductor? <span style="font-weight:400;color:var(--text-3)">· teclas 1 a ' + medidas.length + '</span></label>' +
       '<div class="ex-medidas">' + medidas.map((m, i) => '<button type="button" class="ex-medida' + (i === mi ? ' sel' : '') + '" data-i="' + i + '" onclick="exElegirMedida(' + i + ')"><b>' + (i + 1) + '</b><span>' + exEsc(m.replace(/^\d+\.\s*/, '')) + '</span></button>').join('') + '</div>' +
+      '</div>' +
       '<label for="exMotivo">Motivo / descargo</label>' +
       '<select id="exMotivo" onchange="exMotivoCambio()">' +
       '<option value="">Elige un motivo…</option>' +
@@ -3858,7 +3864,8 @@ function exRenderDetalle_() {
       '<option value="' + EX_OTRO_ + '"' + (otro ? ' selected' : '') + '>✎ Escribir otro motivo…</option></select>' +
       '<input id="exMotivoOtro" placeholder="Escribe el motivo" maxlength="500" style="margin-top:8px;display:' + (otro ? 'block' : 'none') + '" value="' + (otro ? exEsc(x.motivo) : '') + '" />' +
       '<div class="ex-btns">' +
-      '<button class="ex-btn ex-btn-val" onclick="exDecidir(\'Validado\')">Validar<span class="ex-kbd">V</span></button>' +
+      '<button class="ex-btn ex-btn-val" id="exBtnValidar" onclick="exDecidir(\'Validado\')">Validar<span class="ex-kbd">V</span></button>' +
+      '<button class="ex-btn ex-btn-sec" id="exBtnCancelarVal" style="display:none" onclick="exCancelarValidacion()">Cancelar</button>' +
       '<button class="ex-btn ex-btn-des" onclick="exDecidir(\'Desestimado\')">Desestimar<span class="ex-kbd">D</span></button>' +
       (x.decision !== 'En revisión' ? '<button class="ex-btn ex-btn-sec" onclick="exDecidir(\'En revisión\')">Dejar en revisión</button>' : '') +
       (!exEsPendiente_(x) || x.decision === 'En revisión' ? '<button class="ex-btn ex-btn-sec" onclick="exDecidir(\'Pendiente\')">Volver a pendiente</button>' : '') +
@@ -3901,7 +3908,6 @@ function exRenderDetalle_() {
     '</dl></div>' +
     (verSV ? '' : verif) +
     '<div class="ex-ctx">' + ctx + '</div>' +
-    (x.evidencia ? '<details class="ex-evid"><summary>Evidencia GPS / alerta</summary><p>' + exEsc(x.evidencia) + '</p></details>' : '') +
     estado + decidir;
 
   if (x.coord && !verSV && typeof L !== 'undefined') {
@@ -4022,16 +4028,43 @@ function exMotivoActual_() {
 
 // Medidas tomadas al validar (la lista viene del backend; esta es de respaldo).
 const EX_MEDIDAS_ = [
-  '1. Llamado de atención verbal',
-  '2. Llamado de atención escrito por correo',
-  '3. Carta de amonestación interna',
-  '4. Carta de amonestación con copia a la inspección del trabajo'
+  '1. Retroalimentación / conversación preventiva',
+  '2. Llamado de atención verbal',
+  '3. Llamado de atención escrito por correo',
+  '4. Carta de amonestación interna',
+  '5. Carta de amonestación con copia a la inspección del trabajo'
 ];
 let exMedidaSel = { id: null, i: -1 };   // elección aún no guardada, del exceso visible
 function exMedidas_() { return (exData && exData.medidas && exData.medidas.length) ? exData.medidas : EX_MEDIDAS_; }
-function exMedidaActual_(x) { return exMedidaSel.id === x.id ? exMedidaSel.i : exMedidas_().indexOf(x.medida || ''); }
+// Se compara sin el número: una medida guardada antes de renumerar la lista
+// ("1. Llamado de atención verbal") se reconoce igual.
+function exSinNumero_(m) { return String(m || '').replace(/^\d+\.\s*/, '').trim(); }
+function exMedidaActual_(x) {
+  if (exMedidaSel.id === x.id) return exMedidaSel.i;
+  const g = exSinNumero_(x.medida);
+  return g ? exMedidas_().findIndex(m => exSinNumero_(m) === g) : -1;
+}
+function exValidandoVisible_() { const b = document.getElementById('exMedidasBox'); return !!b && b.style.display !== 'none'; }
+function exMostrarMedidas_(ver) {
+  const box = document.getElementById('exMedidasBox'), btn = document.getElementById('exBtnValidar'), can = document.getElementById('exBtnCancelarVal');
+  if (!box || !btn) return;
+  box.style.display = ver ? '' : 'none';
+  if (can) can.style.display = ver ? '' : 'none';
+  btn.innerHTML = ver ? 'Confirmar validación<span class="ex-kbd">V</span>' : 'Validar<span class="ex-kbd">V</span>';
+  const msg = document.getElementById('exMsg');
+  if (msg && ver) { msg.style.color = 'var(--text-2)'; msg.textContent = 'Elige la medida tomada y presiona «Confirmar validación».'; }
+}
+function exCancelarValidacion() {
+  exMedidaSel = { id: null, i: -1 };
+  exMostrarMedidas_(false);
+  const x = exData && exData.excesos.find(e => e.id === exSelId), mi = x ? exMedidaActual_(x) : -1;
+  document.querySelectorAll('#exDetalle .ex-medida').forEach(b => b.classList.toggle('sel', +b.dataset.i === mi));
+  const msg = document.getElementById('exMsg');
+  if (msg) { msg.style.color = 'var(--text-3)'; msg.textContent = ''; }
+}
 function exElegirMedida(i) {
   if (!exSelId) return;
+  if (!exValidandoVisible_()) exMostrarMedidas_(true);
   exMedidaSel = { id: exSelId, i: i };
   document.querySelectorAll('#exDetalle .ex-medida').forEach(b => b.classList.toggle('sel', +b.dataset.i === i));
 }
@@ -4048,11 +4081,13 @@ function exDecidir(decision) {
     document.getElementById('exMotivo').focus();
     return;
   }
+  // Primer "Validar": solo muestra las medidas. Se guarda al confirmar.
+  if (decision === 'Validado' && !exValidandoVisible_()) { exMostrarMedidas_(true); return; }
   const mi = exMedidaActual_(x);
   const medida = decision === 'Validado' && mi >= 0 ? exMedidas_()[mi] : '';
   if (decision === 'Validado' && !medida) {
     msg.style.color = 'var(--danger-fg)';
-    msg.textContent = 'Elige la medida tomada (1 a 4) para validar.';
+    msg.textContent = 'Elige la medida tomada (1 a ' + exMedidas_().length + ') para confirmar la validación.';
     const b = document.querySelector('#exDetalle .ex-medida');
     if (b) b.focus();
     return;
@@ -4124,7 +4159,7 @@ document.addEventListener('keydown', function(ev) {
   // Los atajos son de la bandeja: en Estadísticas, Informe o MLP no deben decidir nada.
   if (exSeccionActual !== 'general') return;
   const k = ev.key.toLowerCase();
-  if (k >= '1' && k <= '4' && document.querySelector('#exDetalle .ex-medida')) { ev.preventDefault(); exElegirMedida(+k - 1); return; }
+  if (k >= '1' && k <= String(exMedidas_().length) && k.length === 1 && document.querySelector('#exDetalle .ex-medida')) { ev.preventDefault(); exElegirMedida(+k - 1); return; }
   if (k === 'v') { ev.preventDefault(); exDecidir('Validado'); return; }
   if (k === 'd') { ev.preventDefault(); exDecidir('Desestimado'); return; }
   if (k === 'arrowdown' || k === 'j' || k === 'arrowup' || k === 'k') {
