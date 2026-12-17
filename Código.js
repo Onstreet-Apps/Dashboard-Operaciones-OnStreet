@@ -281,6 +281,15 @@ function doGet(e) {
     } else if (source === 'excesos_nuevos') {
       result = getExcesosNuevos({ token: params.token || null });
 
+    } else if (source === 'informe_excesos_config') {
+      result = getInformeExcesosConfig({ token: params.token || null });
+
+    } else if (source === 'informe_excesos_vista') {
+      result = getInformeExcesosVista({ token: params.token || null, tipo: params.tipo || '' });
+
+    } else if (source === 'informe_excesos_enviar') {
+      result = enviarInformeExcesos({ token: params.token || null, tipo: params.tipo || '', destinatarios: params.destinatarios || '' });
+
     } else if (source === 'excesos_mlp') {
       result = getExcesosMLP({ token: params.token || null, dias: params.dias || '' });
 
@@ -2379,8 +2388,13 @@ function readUnificador(flotaInfo, fechaParam) {
   // registros de prueba (clientes/móviles inventados) no aparecen en el dashboard.
   const enFlota = new Set(flota.map(function(f){ return normalize_(f.cliente) + '|' + normalize_(f.movil); }));
   const soloFlota = function(e){ return enFlota.has(normalize_(e.cliente) + '|' + normalize_(e.movil)); };
-  const inicios = fusionarEventosRuta_(iniciosAntiguos, leerIniciosNuevo_(today).filter(soloFlota));
-  const terminos = fusionarEventosRuta_(terminosAntiguos, leerTerminosFinalizados_(today).filter(soloFlota));
+  // App nueva: se toma de «Registro Ruta Consolidado» (Unificador), que usa la fecha REAL de envío,
+  // acepta registros atrasados de días sin registro y corrige nombres de móvil. Si esa pestaña no
+  // existe o falla, se vuelve a leer como antes (fecha elegida por el conductor).
+  const appIni = leerAppConsolidado_(ss, today, 'Inicio');
+  const appTer = leerAppConsolidado_(ss, today, 'Término');
+  const inicios = fusionarEventosRuta_(iniciosAntiguos, (appIni || leerIniciosNuevo_(today)).filter(soloFlota));
+  const terminos = fusionarEventosRuta_(terminosAntiguos, (appTer || leerTerminosFinalizados_(today)).filter(soloFlota));
 
   // Historial de inicios (para sugerir titular: un reemplazo con racha larga)
   let histInicios = {};
@@ -2788,6 +2802,39 @@ function leerEventosHojaExterna_(spreadsheetId, tabName, targetDate, colMap, opt
   } catch (e) {
     Logger.log('leerEventosHojaExterna_(' + tabName + '): ' + e);
     return [];
+  }
+}
+
+// Eventos de la app nueva desde la pestaña «Registro Ruta Consolidado» del Unificador
+// (la arma el script RegistroRutaConsolidado.gs cada 5 minutos). Devuelve null si no se puede leer.
+// Columnas: Fecha (dd-MM-yyyy), Hora, Tipo, Cliente, Móvil, Cliente Móvil, Conductor, Vía,
+// Fecha indicada, Patente, Observación, Comuna, Lugar, Comentario, Indicadores.
+function leerAppConsolidado_(ss, targetDate, tipo) {
+  try {
+    const sh = ss.getSheetByName('Registro Ruta Consolidado');
+    if (!sh || sh.getLastRow() < 2) return null;
+    const v = sh.getRange(1, 1, sh.getLastRow(), Math.min(15, sh.getLastColumn())).getDisplayValues();
+    const h = v[0].map(function(x){ return normalize_(x); });
+    const c = function(n){ return h.indexOf(normalize_(n)); };
+    const iF = c('Fecha'), iH = c('Hora'), iT = c('Tipo'), iC = c('Cliente'), iM = c('Móvil'), iCo = c('Conductor'), iV = c('Vía');
+    if (iF < 0 || iT < 0 || iC < 0 || iM < 0 || iV < 0) return null;
+    const iCom = c('Comuna'), iLug = c('Lugar'), iCmt = c('Comentario'), iInd = c('Indicadores');
+    const d = targetDate, objetivo = ('0' + d.getDate()).slice(-2) + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + d.getFullYear();
+    const targetDay = formatDateISO(targetDate), out = [];
+    for (let i = 1; i < v.length; i++) {
+      const r = v[i];
+      if (r[iF] !== objetivo || r[iT] !== tipo || r[iV] !== 'App') continue;
+      out.push({
+        fecha: targetDay, rowIdx: 0, origen: 'nuevo',
+        cliente: r[iC], movil: r[iM], conductor: iCo >= 0 ? r[iCo] : '', hora: iH >= 0 ? r[iH] : '',
+        comuna: iCom >= 0 ? r[iCom] : '', lugar: iLug >= 0 ? r[iLug] : '',
+        comentario: iCmt >= 0 ? r[iCmt] : '', indicadores: iInd >= 0 ? r[iInd] : ''
+      });
+    }
+    return out;
+  } catch (e) {
+    Logger.log('leerAppConsolidado_: ' + e);
+    return null;
   }
 }
 
