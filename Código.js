@@ -5367,6 +5367,42 @@ function excesosEsRevisorGeneral_(rolNormalizado) {
   return EXCESOS_ROLES_GENERALES.some(function(r) { return rolNormalizado.indexOf(r) >= 0; });
 }
 
+// Acceso total para decidir y verificar excesos de TODOS los móviles en la
+// bandeja: gerencia / prevención (arriba) y cualquier jefe de operaciones, sea
+// porque su rol en Usuarios dice "jefe" o porque figura como jefe / correo KAM
+// de algún móvil de la hoja. "Mis móviles" y el contador siguen usando solo los
+// móviles propios (excesosEsMio_).
+function excesosTieneAccesoTotal_(usuario, sh, col) {
+  if (!usuario) return false;
+  const rol = normalize_(usuario.rol);
+  if (excesosEsRevisorGeneral_(rol) || rol.indexOf('jefe') >= 0) return true;
+  return excesosEsJefeDeAlgunMovil_(usuario, sh, col);
+}
+
+function excesosEsJefeDeAlgunMovil_(usuario, sh, col) {
+  const email = normalize_(usuario.email);
+  const nombre = normalize_(usuario.nombre);
+  const n = sh.getLastRow() - EXCESOS_FILA_ENC;
+  if (n <= 0) return false;
+  return ['correoKam', 'jefe'].some(function(k) {
+    const buscado = k === 'correoKam' ? email : nombre;
+    if (!col[k] || !buscado) return false;
+    return sh.getRange(EXCESOS_FILA_ENC + 1, col[k], n, 1).getDisplayValues()
+      .some(function(r) { return normalize_(r[0]) === buscado; });
+  });
+}
+
+// ¿Es un móvil a cargo de este usuario? (filtro "Mis móviles" y contador)
+function excesosEsMio_(usuario, jefe, correoKam) {
+  if (!usuario) return false;
+  const email = normalize_(usuario.email);
+  if (email && email === normalize_(correoKam)) return true;
+  const nombre = normalize_(usuario.nombre);
+  return !!nombre && nombre === normalize_(jefe);
+}
+
+// Pop-up de alertas: "es mío" para gerencia / prevención o el jefe del móvil
+// (se usa para el filtro "Solo mis móviles" y la etiqueta TU MÓVIL).
 function excesosPuedeDecidir_(usuario, jefe, correoKam) {
   if (!usuario) return false;
   const rol = normalize_(usuario.rol);
@@ -5528,6 +5564,7 @@ function getExcesosVelocidad(params) {
 
   const sh = excesosHoja_();
   const col = excesosColumnas_(sh);
+  const accesoTotal = excesosTieneAccesoTotal_(usuario, sh, col);
   const ultimaFila = sh.getLastRow();
   const excesos = [];
   let reemplazos = null;
@@ -5579,7 +5616,8 @@ function getExcesosVelocidad(params) {
         revisadoPor: t('revisadoPor'), fechaRevision: t('fechaRevision'),
         medida: t('medida'),
         satGps: excesosNum_(v('satGps')), calidadGps: t('calidadGps'), durOrvis: t('durOrvis'),
-        puedeDecidir: excesosPuedeDecidir_(usuario, jefe, correoKam)
+        esMio: excesosEsMio_(usuario, jefe, correoKam),
+        puedeDecidir: accesoTotal || excesosEsMio_(usuario, jefe, correoKam)
       });
     });
   }
@@ -5650,8 +5688,8 @@ function decidirExcesoVelocidad(params) {
         if (excesosVacio_(correoKam)) correoKam = reemplazo.correoKam;
       }
     }
-    if (!excesosPuedeDecidir_(usuario, jefe, correoKam)) {
-      return { error: 'Solo el jefe de este móvil (' + (jefe || 'sin asignar') + ') o gerencia / prevención de riesgos pueden decidir este exceso' };
+    if (!excesosEsMio_(usuario, jefe, correoKam) && !excesosTieneAccesoTotal_(usuario, sh, col)) {
+      return { error: 'Solo los jefes de operaciones, gerencia o prevención de riesgos pueden decidir este exceso' };
     }
 
     excesosAsegurarColsRevision_(sh, col);
@@ -6343,8 +6381,8 @@ function verificarLimiteExceso(params) {
     }
 
     function celda(k) { return col[k] ? sh.getRange(fila, col[k]).getDisplayValue() : ''; }
-    if (!excesosPuedeDecidir_(usuario, celda('jefe'), celda('correoKam'))) {
-      return { error: 'Solo el jefe de este móvil (' + (celda('jefe') || 'sin asignar') + ') o gerencia / prevención de riesgos pueden verificar este exceso' };
+    if (!excesosEsMio_(usuario, celda('jefe'), celda('correoKam')) && !excesosTieneAccesoTotal_(usuario, sh, col)) {
+      return { error: 'Solo los jefes de operaciones, gerencia o prevención de riesgos pueden verificar este exceso' };
     }
     const coord = parseLatLng(celda('coord'));
     if (!coord) return { error: 'Este exceso no tiene coordenadas GPS: no se puede ubicar en el mapa' };
