@@ -287,7 +287,7 @@ function doGet(e) {
     } else if (source === 'exceso_decidir') {
       result = decidirExcesoVelocidad({
         token: params.token || null, id: params.id || '', fila: params.fila || '',
-        decision: params.decision || '', motivo: params.motivo || ''
+        decision: params.decision || '', motivo: params.motivo || '', medida: params.medida || ''
       });
 
     } else if (source === 'exceso_verificar') {
@@ -5255,8 +5255,17 @@ const EXCESOS_HDR = {
   validadosCond: 'Excesos validados del conductor', viaOsm: 'Vía OSM (tipo de camino)',
   limOsm: 'Límite OSM (km/h)', nombreViaOsm: 'Nombre de la vía (OSM)',
   coincide: '¿Coincide con Tipo de exceso?', iaVeredicto: 'Veredicto sugerido (IA, sin foto)',
-  iaJust: 'Justificación IA', revisadoPor: 'Revisado por', fechaRevision: 'Fecha revisión'
+  iaJust: 'Justificación IA', revisadoPor: 'Revisado por', fechaRevision: 'Fecha revisión',
+  medida: 'Medida tomada'
 };
+// Medidas posibles al validar un exceso, de menor a mayor gravedad. Se guarda
+// el texto completo con su número en la columna "Medida tomada".
+const EXCESOS_MEDIDAS = [
+  '1. Llamado de atención verbal',
+  '2. Llamado de atención escrito por correo',
+  '3. Carta de amonestación interna',
+  '4. Carta de amonestación con copia a la inspección del trabajo'
+];
 
 function excesosHoja_() {
   const sh = SpreadsheetApp.openById(SHEETS.unificador).getSheetByName(EXCESOS_TAB);
@@ -5280,11 +5289,12 @@ function excesosColumnas_(sh) {
   return col;
 }
 
-// Crea "Revisado por" y "Fecha revisión" a la derecha de la última columna con
-// encabezado, si todavía no existen. Solo se llama al guardar una decisión.
+// Crea "Revisado por", "Fecha revisión" y "Medida tomada" a la derecha de la
+// última columna con encabezado, si todavía no existen. Solo se llama al
+// guardar una decisión.
 function excesosAsegurarColsRevision_(sh, col) {
   let ultima = col._ultima;
-  ['revisadoPor', 'fechaRevision'].forEach(function(k) {
+  ['revisadoPor', 'fechaRevision', 'medida'].forEach(function(k) {
     if (col[k]) return;
     ultima += 1;
     if (ultima > sh.getMaxColumns()) sh.insertColumnAfter(sh.getMaxColumns());
@@ -5515,6 +5525,7 @@ function getExcesosVelocidad(params) {
         evidencia: evidencia.length > 600 ? evidencia.slice(0, 600) + '…' : evidencia,
         motivo: t('motivo'),
         revisadoPor: t('revisadoPor'), fechaRevision: t('fechaRevision'),
+        medida: t('medida'),
         puedeDecidir: excesosPuedeDecidir_(usuario, jefe, correoKam)
       });
     });
@@ -5533,6 +5544,7 @@ function getExcesosVelocidad(params) {
   return {
     excesos: excesos,
     motivos: motivos,
+    medidas: EXCESOS_MEDIDAS,
     verificados: leerLimitesVerificados_(),
     usuario: {
       nombre: usuario.nombre, email: usuario.email, rol: usuario.rol,
@@ -5552,6 +5564,9 @@ function decidirExcesoVelocidad(params) {
   if (!id) return { error: 'Falta el ID del evento' };
   if (EXCESOS_DECISIONES.indexOf(decision) < 0) return { error: 'Decisión no válida' };
   if (decision === 'Desestimado' && !motivo) return { error: 'Para desestimar hay que indicar el motivo' };
+  // Al validar es obligatorio indicar la medida tomada con el conductor.
+  const medida = decision === 'Validado' ? String((params && params.medida) || '').trim() : '';
+  if (decision === 'Validado' && EXCESOS_MEDIDAS.indexOf(medida) < 0) return { error: 'Para validar hay que indicar la medida tomada' };
 
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(15000)) return { error: 'La hoja está ocupada, intenta de nuevo en unos segundos' };
@@ -5595,11 +5610,14 @@ function decidirExcesoVelocidad(params) {
     sh.getRange(fila, col.motivo).setValue(decision === 'Pendiente' ? '' : motivo);
     sh.getRange(fila, col.revisadoPor).setValue(quien);
     sh.getRange(fila, col.fechaRevision).setNumberFormat('dd/MM/yyyy HH:mm').setValue(ahora);
+    // La medida solo aplica a los validados: cualquier otra decisión la borra.
+    sh.getRange(fila, col.medida).setValue(medida);
     SpreadsheetApp.flush();
 
     return {
       ok: true, id: id, fila: fila, decision: decision,
       motivo: decision === 'Pendiente' ? '' : motivo,
+      medida: medida,
       revisadoPor: quien,
       fechaRevision: Utilities.formatDate(ahora, 'America/Santiago', 'dd/MM/yyyy HH:mm'),
       control: (function() {
