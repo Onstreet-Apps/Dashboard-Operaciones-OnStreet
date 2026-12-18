@@ -5303,7 +5303,8 @@ const EXCESOS_HDR = {
   limOsm: 'Límite OSM (km/h)', nombreViaOsm: 'Nombre de la vía (OSM)',
   coincide: '¿Coincide con Tipo de exceso?', iaVeredicto: 'Veredicto sugerido (IA, sin foto)',
   iaJust: 'Justificación IA', revisadoPor: 'Revisado por', fechaRevision: 'Fecha revisión',
-  medida: 'Medida tomada'
+  medida: 'Medida tomada',
+  satGps: 'Satélites GPS (mín.)', calidadGps: 'Calidad GPS'
 };
 // Medidas posibles al validar un exceso, de menor a mayor gravedad. Se guarda
 // el texto completo con su número en la columna "Medida tomada".
@@ -5340,9 +5341,9 @@ function excesosColumnas_(sh) {
 // Crea "Revisado por", "Fecha revisión" y "Medida tomada" a la derecha de la
 // última columna con encabezado, si todavía no existen. Solo se llama al
 // guardar una decisión.
-function excesosAsegurarColsRevision_(sh, col) {
+function excesosAsegurarColsRevision_(sh, col, claves) {
   let ultima = col._ultima;
-  ['revisadoPor', 'fechaRevision', 'medida'].forEach(function(k) {
+  (claves || ['revisadoPor', 'fechaRevision', 'medida']).forEach(function(k) {
     if (col[k]) return;
     ultima += 1;
     if (ultima > sh.getMaxColumns()) sh.insertColumnAfter(sh.getMaxColumns());
@@ -5574,6 +5575,7 @@ function getExcesosVelocidad(params) {
         motivo: t('motivo'),
         revisadoPor: t('revisadoPor'), fechaRevision: t('fechaRevision'),
         medida: t('medida'),
+        satGps: excesosNum_(v('satGps')), calidadGps: t('calidadGps'),
         puedeDecidir: excesosPuedeDecidir_(usuario, jefe, correoKam)
       });
     });
@@ -5888,6 +5890,207 @@ function exalMlpEvaluarPuntos_(filas) {
 
 function exalEsMlp_(x) {
   return /^MLP\s*\d+/i.test(x.ubic || '') || normalize_(x.cliente).indexOf('pelambres') >= 0;
+}
+
+// ── Satélites GPS de cada exceso (detección de "saltos") ──
+// Un exceso medido con pocos satélites suele ser un salto del GPS: la posición
+// brinca y el equipo calcula una velocidad que no existió. Cada 15 minutos se
+// toman los excesos sin revisar, se piden a Orvis (API Wialon) los mensajes de
+// esa patente alrededor de la hora del exceso y se anota en el Unificador:
+//   · "Satélites GPS (mín.)": el menor número de satélites en el tramo.
+//   · "Calidad GPS": "OK", "Posible salto: …" o por qué no se pudo revisar.
+// El token (solo lectura) va en Propiedades del script → ORVIS_TOKEN.
+const ORVIS_API = 'https://hst-api.wialon.us/wialon/ajax.html';
+const EXCESOS_SAT_MIN = 6;          // menos satélites que esto = posible salto
+const EXCESOS_SALTO_KMH = 150;      // velocidad entre dos puntos seguidos que delata un salto
+const EXCESOS_SAT_POR_VUELTA = 80;  // filas como máximo por ejecución
+const EXCESOS_SAT_ESPERA_MIN = 10;  // no revisar excesos más nuevos (los mensajes aún llegan)
+const EXCESOS_SAT_REINTENTO_H = 6;  // sin mensajes antes de esto: se reintenta en la próxima vuelta
+
+function orvisLlamar_(svc, params, sid) {
+  let payload = 'params=' + encodeURIComponent(JSON.stringify(params || {}));
+  if (sid) payload += '&sid=' + encodeURIComponent(sid);
+  const resp = UrlFetchApp.fetch(ORVIS_API + '?svc=' + svc, {
+    method: 'post', payload: payload, muteHttpExceptions: true,
+    contentType: 'application/x-www-form-urlencoded'
+  });
+  const r = JSON.parse(resp.getContentText() || '{}');
+  if (r && typeof r === 'object' && !Array.isArray(r) && r.error) {
+    throw new Error('Orvis ' + svc + ': error ' + r.error + (r.reason ? ' (' + r.reason + ')' : ''));
+  }
+  return r;
+}
+
+function orvisSesion_() {
+  const token = PropertiesService.getScriptProperties().getProperty('ORVIS_TOKEN');
+  if (!token) throw new Error('Falta el token de Orvis: agrégalo en Configuración del proyecto → Propiedades del script → ORVIS_TOKEN');
+  return orvisLlamar_('token/login', { token: token.trim() }).eid;
+}
+
+// patente normalizada (sin guion) → id de unidad en Orvis, según el nombre de
+// la unidad ("5 Habitat Móvil Talca LGYG-47"). Se guarda 6 h en caché.
+function orvisMapaUnidades_(sid) {
+  const cache = CacheService.getScriptCache();
+  const enCache = cache.get('orvis_unidades');
+  if (enCache) return JSON.parse(enCache);
+  const r = orvisLlamar_('core/search_items', {
+    spec: { itemsType: 'avl_unit', propName: 'sys_name', propValueMask: '*', sortType: 'sys_name' },
+    force: 1, flags: 1, from: 0, to: 0
+  }, sid);
+  const mapa = {};
+  (r.items || []).forEach(function(u) {
+    const m = String(u.nm || '').toUpperCase().match(/\b([A-Z]{4}-?\d{2}|[A-Z]{2}-?\d{4})\b/);
+    if (m) mapa[excesosPatenteNorm_(m[1])] = u.id;
+  });
+  try { cache.put('orvis_unidades', JSON.stringify(mapa), 21600); } catch (e) {}
+  return mapa;
+}
+
+// "00:01:23", "1:23", "2 min 5 s", "45 s"… → segundos (null si no se entiende).
+function excesosDuracionSeg_(txt) {
+  const s = String(txt || '').trim().toLowerCase();
+  if (!s) return null;
+  let m = s.match(/^(\d+):(\d{2})(?::(\d{2}))?$/);
+  if (m) return m[3] != null ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : (+m[1]) * 60 + (+m[2]);
+  let seg = 0, hubo = false;
+  [[/(\d+)\s*h/, 3600], [/(\d+)\s*m/, 60], [/(\d+)\s*s/, 1]].forEach(function(p) {
+    const x = s.match(p[0]);
+    if (x) { seg += (+x[1]) * p[1]; hubo = true; }
+  });
+  return hubo ? seg : null;
+}
+
+function excesosDistKm_(a, b) {
+  const R = 6371, rad = Math.PI / 180;
+  const dLat = (b.y - a.y) * rad, dLon = (b.x - a.x) * rad;
+  const h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(a.y * rad) * Math.cos(b.y * rad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+// Mensajes de Orvis → { sats, calidad }. Se mira el tramo del exceso (con un
+// minuto de margen a cada lado): el menor número de satélites y si entre dos
+// puntos seguidos hay un brinco imposible.
+function excesosAnalizarGps_(mensajes, t0, durSeg) {
+  const pts = (mensajes || []).filter(function(m) { return m && m.pos && m.pos.y && m.pos.x; })
+    .map(function(m) { return { t: m.t, y: m.pos.y, x: m.pos.x, sc: m.pos.sc }; })
+    .sort(function(a, b) { return a.t - b.t; });
+  if (!pts.length) return null;
+
+  const desde = t0 - 60, hasta = t0 + Math.max(durSeg || 0, 60) + 60;
+  let tramo = pts.filter(function(p) { return p.t >= desde && p.t <= hasta; });
+  if (!tramo.length) { // equipo que reporta poco: el punto más cercano a la hora del exceso
+    tramo = [pts.reduce(function(a, b) { return Math.abs(b.t - t0) < Math.abs(a.t - t0) ? b : a; })];
+  }
+  const sats = tramo.map(function(p) { return p.sc; }).filter(function(n) { return typeof n === 'number'; });
+  const satMin = sats.length ? Math.min.apply(null, sats) : null;
+
+  // Brinco: el punto anterior y el siguiente al tramo también cuentan.
+  const i0 = Math.max(0, pts.indexOf(tramo[0]) - 1);
+  const i1 = Math.min(pts.length - 1, pts.indexOf(tramo[tramo.length - 1]) + 1);
+  let salto = 0;
+  for (let i = i0; i < i1; i++) {
+    const dt = pts[i + 1].t - pts[i].t;
+    if (dt < 1) continue;
+    const kmh = excesosDistKm_(pts[i], pts[i + 1]) / dt * 3600;
+    if (kmh > salto) salto = kmh;
+  }
+
+  const motivos = [];
+  if (satMin != null && satMin < EXCESOS_SAT_MIN) motivos.push(satMin + ' satélite' + (satMin === 1 ? '' : 's'));
+  if (salto > EXCESOS_SALTO_KMH) motivos.push('brinco de posición (≈' + Math.round(salto) + ' km/h entre dos puntos)');
+  return {
+    sats: satMin == null ? '' : satMin,
+    calidad: motivos.length ? 'Posible salto: ' + motivos.join(' y ') : 'OK'
+  };
+}
+
+// Ejecutado por el activador cada 15 minutos (instalarRevisionSatelitesExcesos).
+function revisarSatelitesExcesos() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return; // otra vuelta en curso
+  const t0 = Date.now();
+  let sid = null, hechos = 0;
+  try {
+    const sh = excesosHoja_();
+    let col = excesosColumnas_(sh);
+    const n = sh.getLastRow() - EXCESOS_FILA_ENC;
+    if (n <= 0 || !col.fecha || !col.patente) return;
+
+    const leer = function(k) { return col[k] ? sh.getRange(EXCESOS_FILA_ENC + 1, col[k], n, 1).getValues() : null; };
+    const leerTxt = function(k) { return col[k] ? sh.getRange(EXCESOS_FILA_ENC + 1, col[k], n, 1).getDisplayValues() : null; };
+    const ids = leerTxt('id'), fechas = leer('fecha'), patentes = leerTxt('patente');
+    const duraciones = leerTxt('duracion'), calidades = leerTxt('calidadGps');
+
+    const ahora = Date.now() / 1000;
+    const pendientes = [];
+    for (let i = 0; i < n; i++) {
+      if (!String(ids[i][0] || '').trim()) continue;
+      if (calidades && String(calidades[i][0] || '').trim()) continue;
+      const iso = excesosFecha_(fechas[i][0]);
+      if (!iso) continue;
+      const t = Utilities.parseDate(iso, 'America/Santiago', "yyyy-MM-dd'T'HH:mm:ss").getTime() / 1000;
+      if (ahora - t < EXCESOS_SAT_ESPERA_MIN * 60) continue;
+      pendientes.push({ i: i, t: t, patente: patentes[i][0], dur: duraciones ? excesosDuracionSeg_(duraciones[i][0]) : null });
+    }
+    if (!pendientes.length) return;
+    pendientes.sort(function(a, b) { return b.t - a.t; }); // más recientes primero
+
+    col = excesosAsegurarColsRevision_(sh, col, ['satGps', 'calidadGps']);
+    sid = orvisSesion_();
+    const unidades = orvisMapaUnidades_(sid);
+
+    for (let k = 0; k < pendientes.length && k < EXCESOS_SAT_POR_VUELTA; k++) {
+      if (Date.now() - t0 > 4.5 * 60 * 1000) break; // margen bajo el límite de 6 min
+      const p = pendientes[k];
+      const fila = EXCESOS_FILA_ENC + 1 + p.i;
+      const idUnidad = unidades[excesosPatenteNorm_(p.patente)];
+      let res;
+      if (!idUnidad) {
+        res = { sats: '', calidad: 'Sin datos: patente no encontrada en Orvis' };
+      } else {
+        const dur = p.dur || 60;
+        const r = orvisLlamar_('messages/load_interval', {
+          itemId: idUnidad, timeFrom: Math.floor(p.t - 180), timeTo: Math.ceil(p.t + dur + 180),
+          flags: 0, flagsMask: 0xFF00, loadCount: 0xFFFFFFFF
+        }, sid);
+        res = excesosAnalizarGps_(r.messages, p.t, dur);
+        if (!res) {
+          if (ahora - p.t < EXCESOS_SAT_REINTENTO_H * 3600) continue; // puede llegar tarde (caja negra)
+          res = { sats: '', calidad: 'Sin datos: Orvis no tiene mensajes GPS en ese horario' };
+        }
+      }
+      sh.getRange(fila, col.satGps).setValue(res.sats);
+      sh.getRange(fila, col.calidadGps).setValue(res.calidad);
+      hechos++;
+    }
+  } finally {
+    if (sid) { try { orvisLlamar_('core/logout', {}, sid); } catch (e) {} }
+    lock.releaseLock();
+    console.log('revisarSatelitesExcesos: ' + hechos + ' filas en ' + Math.round((Date.now() - t0) / 1000) + ' s');
+  }
+}
+
+// Ejecutar UNA vez desde el editor para dejar la revisión automática cada 15 min.
+function instalarRevisionSatelitesExcesos() {
+  ScriptApp.getProjectTriggers().forEach(function(tr) {
+    if (tr.getHandlerFunction() === 'revisarSatelitesExcesos') ScriptApp.deleteTrigger(tr);
+  });
+  ScriptApp.newTrigger('revisarSatelitesExcesos').timeBased().everyMinutes(15).create();
+  Logger.log('Activador instalado: revisarSatelitesExcesos cada 15 minutos.');
+}
+
+// Prueba desde el editor: confirma que el token sirve y cuántas patentes reconoce.
+function probarConexionOrvis() {
+  const sid = orvisSesion_();
+  try {
+    CacheService.getScriptCache().remove('orvis_unidades');
+    const mapa = orvisMapaUnidades_(sid);
+    const pats = Object.keys(mapa);
+    Logger.log('Token OK. Unidades con patente reconocida: ' + pats.length + ' (ej.: ' + pats.slice(0, 5).join(', ') + ')');
+  } finally {
+    try { orvisLlamar_('core/logout', {}, sid); } catch (e) {}
+  }
 }
 
 function getExcesosNuevos(params) {
