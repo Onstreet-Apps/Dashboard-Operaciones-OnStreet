@@ -2664,13 +2664,15 @@ function exBadgeGpsHtml_(x) {
 // momento (una vez por exceso y sesión) y se actualiza la ficha sin redibujarla.
 const exGpsPedidos = {};
 function exPedirGps_(x) {
-  if (x.calidadGps || exGpsPedidos[x.id]) return;
+  if ((x.calidadGps && x.durOrvis) || exGpsPedidos[x.id]) return;
   exGpsPedidos[x.id] = true;
   const dd = document.getElementById('exGpsDato');
-  if (dd) dd.textContent = 'Revisando en Orvis…';
+  if (dd && !x.calidadGps) dd.textContent = 'Revisando en Orvis…';
   exLlamar_('exceso_gps', { token: sessionToken || null, id: x.id, fila: x.fila }).then(function(r) {
-    if (r && r.calidadGps) { x.satGps = r.satGps; x.calidadGps = r.calidadGps; }
+    if (r && r.calidadGps) { x.satGps = r.satGps; x.calidadGps = r.calidadGps; x.durOrvis = r.durOrvis || ''; }
     if (exSelId !== x.id) return;
+    const du = document.getElementById('exDurDato');
+    if (du && x.durOrvis) du.textContent = exDuracionTexto_(x);
     const dd2 = document.getElementById('exGpsDato');
     if (dd2) {
       dd2.textContent = r && r.calidadGps ? exGpsTexto_(x) : (r && r.motivo ? 'Pendiente: ' + r.motivo.charAt(0).toLowerCase() + r.motivo.slice(1) : 'Pendiente de revisar');
@@ -2686,6 +2688,11 @@ function exPedirGps_(x) {
     const dd3 = document.getElementById('exGpsDato');
     if (dd3 && exSelId === x.id) dd3.textContent = 'Pendiente de revisar';
   });
+}
+// Duración: la medida en los mensajes de Orvis; si aún no está, la de la alerta.
+function exDuracionTexto_(x) {
+  if (x.durOrvis && x.durOrvis !== '—') return x.durOrvis;
+  return (x.duracion || '—') + (x.velMax != null ? ' · máxima ' + x.velMax + ' km/h' : '');
 }
 function exBadgeDecision_(d) {
   const cls = d === 'Validado' ? 'badge-ok' : d === 'Desestimado' ? 'badge-sinic' : d === 'En revisión' ? 'badge-warn' : 'badge-pend';
@@ -3944,7 +3951,7 @@ function exRenderDetalle_() {
     (urlMapa ? '<a href="' + urlMapa + '" target="_blank" rel="noopener">📍 Google Maps</a>' : '') + '</div></div>' +
     '<dl class="ex-datos">' +
     '<dt>Fecha y hora</dt><dd>' + exEsc(exFechaLarga_(x.fecha)) + '</dd>' +
-    '<dt>Duración</dt><dd>' + exEsc(x.duracion || '—') + (x.velMax != null ? ' · máxima ' + exEsc(x.velMax) + ' km/h' : '') + '</dd>' +
+    '<dt>Duración</dt><dd id="exDurDato">' + exEsc(exDuracionTexto_(x)) + '</dd>' +
     '<dt>Señal GPS</dt><dd id="exGpsDato"' + (exEsSaltoGps_(x) ? ' style="color:var(--warn-fg);font-weight:600"' : '') + '>' + exEsc(exGpsTexto_(x)) + '</dd>' +
     '<dt>Zona</dt><dd><span style="color:' + exColorZona_(x.tipo) + ';font-weight:600">' + exEsc(x.tipo || '—') + '</span></dd>' +
     '<dt>Lugar</dt><dd>' + exEsc(x.ubic || '—') + '</dd>' +

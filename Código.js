@@ -5307,7 +5307,7 @@ const EXCESOS_HDR = {
   coincide: '¿Coincide con Tipo de exceso?', iaVeredicto: 'Veredicto sugerido (IA, sin foto)',
   iaJust: 'Justificación IA', revisadoPor: 'Revisado por', fechaRevision: 'Fecha revisión',
   medida: 'Medida tomada',
-  satGps: 'Satélites GPS (mín.)', calidadGps: 'Calidad GPS'
+  satGps: 'Satélites GPS (mín.)', calidadGps: 'Calidad GPS', durOrvis: 'Duración sobre el límite (Orvis)'
 };
 // Medidas posibles al validar un exceso, de menor a mayor gravedad. Se guarda
 // el texto completo con su número en la columna "Medida tomada".
@@ -5578,7 +5578,7 @@ function getExcesosVelocidad(params) {
         motivo: t('motivo'),
         revisadoPor: t('revisadoPor'), fechaRevision: t('fechaRevision'),
         medida: t('medida'),
-        satGps: excesosNum_(v('satGps')), calidadGps: t('calidadGps'),
+        satGps: excesosNum_(v('satGps')), calidadGps: t('calidadGps'), durOrvis: t('durOrvis'),
         puedeDecidir: excesosPuedeDecidir_(usuario, jefe, correoKam)
       });
     });
@@ -5973,16 +5973,47 @@ function excesosDistKm_(a, b) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-// Mensajes de Orvis → { sats, calidad }. Se mira el tramo del exceso (con un
-// minuto de margen a cada lado): el menor número de satélites y si entre dos
-// puntos seguidos hay un brinco imposible.
-function excesosAnalizarGps_(mensajes, t0, durSeg) {
+// "2 min 40 s", "45 s".
+function excesosSegTexto_(seg) {
+  seg = Math.round(seg);
+  const m = Math.floor(seg / 60), r = seg % 60;
+  return m ? m + ' min' + (r ? ' ' + r + ' s' : '') : r + ' s';
+}
+
+// Mensajes de Orvis → { sats, calidad, dur }.
+//   · sats: el menor número de satélites en el tramo del exceso.
+//   · dur: cuánto rato y en cuántos puntos seguidos la velocidad estuvo sobre
+//     el límite (los puntos más cercanos a la hora de la alerta).
+//   · calidad: "Posible salto" si hay pocos satélites, un brinco de posición
+//     o una velocidad que no calza con la distancia recorrida entre puntos.
+//     Un exceso breve (un punto o < 30 s) NO basta por sí solo: hay equipos
+//     que reportan una vez por minuto; solo se agrega como detalle.
+function excesosAnalizarGps_(mensajes, t0, durSeg, lim) {
   const pts = (mensajes || []).filter(function(m) { return m && m.pos && m.pos.y && m.pos.x; })
-    .map(function(m) { return { t: m.t, y: m.pos.y, x: m.pos.x, sc: m.pos.sc }; })
+    .map(function(m) { return { t: m.t, y: m.pos.y, x: m.pos.x, sc: m.pos.sc, s: m.pos.s }; })
     .sort(function(a, b) { return a.t - b.t; });
   if (!pts.length) return null;
 
-  const desde = t0 - 60, hasta = t0 + Math.max(durSeg || 0, 60) + 60;
+  // Tramo sobre el límite: la racha de puntos seguidos sobre el límite más
+  // cercana a la hora de la alerta.
+  let racha = null;
+  if (lim > 0) {
+    const rachas = [];
+    pts.forEach(function(p, k) {
+      if (!(p.s > lim)) return;
+      const ult = rachas[rachas.length - 1];
+      if (ult && ult.fin === k - 1) ult.fin = k; else rachas.push({ ini: k, fin: k });
+    });
+    const dist = function(r) {
+      const a = pts[r.ini].t, b = pts[r.fin].t;
+      return t0 < a ? a - t0 : t0 > b ? t0 - b : 0;
+    };
+    rachas.forEach(function(r) { if (dist(r) <= 180 && (!racha || dist(r) < dist(racha))) racha = r; });
+  }
+
+  // Tramo a revisar: la racha (o, sin racha, la hora de la alerta) con un minuto de margen.
+  const desde = (racha ? pts[racha.ini].t : t0) - 60;
+  const hasta = (racha ? pts[racha.fin].t : t0 + Math.max(durSeg || 0, 60)) + 60;
   let tramo = pts.filter(function(p) { return p.t >= desde && p.t <= hasta; });
   if (!tramo.length) { // equipo que reporta poco: el punto más cercano a la hora del exceso
     tramo = [pts.reduce(function(a, b) { return Math.abs(b.t - t0) < Math.abs(a.t - t0) ? b : a; })];
@@ -5990,37 +6021,75 @@ function excesosAnalizarGps_(mensajes, t0, durSeg) {
   const sats = tramo.map(function(p) { return p.sc; }).filter(function(n) { return typeof n === 'number'; });
   const satMin = sats.length ? Math.min.apply(null, sats) : null;
 
-  // Brinco: el punto anterior y el siguiente al tramo también cuentan.
+  // Brinco de posición y velocidad que no calza: también cuentan el punto
+  // anterior y el siguiente al tramo.
   const i0 = Math.max(0, pts.indexOf(tramo[0]) - 1);
   const i1 = Math.min(pts.length - 1, pts.indexOf(tramo[tramo.length - 1]) + 1);
   let salto = 0;
-  for (let i = i0; i < i1; i++) {
-    const dt = pts[i + 1].t - pts[i].t;
+  for (let k = i0; k < i1; k++) {
+    const dt = pts[k + 1].t - pts[k].t;
     if (dt < 1) continue;
-    const kmh = excesosDistKm_(pts[i], pts[i + 1]) / dt * 3600;
+    const kmh = excesosDistKm_(pts[k], pts[k + 1]) / dt * 3600;
     if (kmh > salto) salto = kmh;
+  }
+  // Velocidad que no calza: el punto más rápido de la racha contra la distancia
+  // en línea recta entre sus vecinos (que subestima el recorrido real en curvas,
+  // por eso el margen amplio).
+  let noCalza = null;
+  if (racha) {
+    let kMax = racha.ini;
+    for (let k = racha.ini; k <= racha.fin; k++) if (pts[k].s > pts[kMax].s) kMax = k;
+    const a = pts[Math.max(0, kMax - 1)], b = pts[Math.min(pts.length - 1, kMax + 1)];
+    const dt = b.t - a.t;
+    if (a !== b && dt >= 20 && dt <= 600) {
+      const recorrido = excesosDistKm_(a, b) / dt * 3600;
+      if (pts[kMax].s > recorrido * 1.5 + 25) noCalza = { equipo: pts[kMax].s, recorrido: Math.round(recorrido) };
+    }
+  }
+
+  // Duración sobre el límite.
+  let dur, breve = false;
+  const velMax = Math.max.apply(null, tramo.map(function(p) { return p.s || 0; }));
+  if (!(lim > 0)) dur = '—';
+  else if (!racha) dur = 'Ningún punto sobre el límite (máx. ' + velMax + ' km/h en los mensajes)';
+  else {
+    const n = racha.fin - racha.ini + 1;
+    const seg = pts[racha.fin].t - pts[racha.ini].t;
+    breve = n === 1 || seg < 30;
+    dur = n === 1 ? 'Un solo punto sobre el límite'
+      : excesosSegTexto_(seg) + ' sobre el límite (' + n + ' puntos)';
   }
 
   const motivos = [];
   if (satMin != null && satMin < EXCESOS_SAT_MIN) motivos.push(satMin + ' satélite' + (satMin === 1 ? '' : 's'));
   if (salto > EXCESOS_SALTO_KMH) motivos.push('brinco de posición (≈' + Math.round(salto) + ' km/h entre dos puntos)');
+  if (noCalza) motivos.push('velocidad que no calza con el recorrido (equipo ' + noCalza.equipo + ' km/h, recorrido ≈' + noCalza.recorrido + ' km/h)');
+  if (motivos.length && breve) motivos.push('exceso breve (' + (dur.indexOf('Un solo') === 0 ? 'un solo punto' : dur.split(' sobre')[0]) + ')');
   return {
     sats: satMin == null ? '' : satMin,
-    calidad: motivos.length ? 'Posible salto: ' + motivos.join(' y ') : 'OK'
+    calidad: motivos.length ? 'Posible salto: ' + motivos.join(', ') : 'OK',
+    dur: dur
   };
 }
 
-// Revisa un exceso en Orvis. Devuelve { sats, calidad } o null si Orvis aún
+// Revisa un exceso en Orvis. Devuelve { sats, calidad, dur } o null si Orvis aún
 // no tiene mensajes en ese horario (puede llegar tarde).
-function excesosConsultarGps_(sid, unidades, patente, t, durSeg) {
+function excesosConsultarGps_(sid, unidades, patente, t, durSeg, lim) {
   const idUnidad = unidades[excesosPatenteNorm_(patente)];
-  if (!idUnidad) return { sats: '', calidad: 'Sin datos: patente no encontrada en Orvis' };
+  if (!idUnidad) return { sats: '', calidad: 'Sin datos: patente no encontrada en Orvis', dur: '—' };
   const dur = durSeg || 60;
+  // Ventana amplia para medir la duración completa del exceso.
   const r = orvisLlamar_('messages/load_interval', {
-    itemId: idUnidad, timeFrom: Math.floor(t - 180), timeTo: Math.ceil(t + dur + 180),
+    itemId: idUnidad, timeFrom: Math.floor(t - 300), timeTo: Math.ceil(t + dur + 600),
     flags: 0, flagsMask: 0xFF00, loadCount: 0xFFFFFFFF
   }, sid);
-  return excesosAnalizarGps_(r.messages, t, dur);
+  return excesosAnalizarGps_(r.messages, t, dur, lim);
+}
+
+function excesosEscribirGps_(sh, col, fila, res) {
+  sh.getRange(fila, col.satGps).setValue(res.sats);
+  sh.getRange(fila, col.calidadGps).setValue(res.calidad);
+  sh.getRange(fila, col.durOrvis).setValue(res.dur);
 }
 
 function excesosEpoch_(iso) {
@@ -6046,22 +6115,26 @@ function revisarSatelitesExcesos() {
     const leerTxt = function(k) { return col[k] ? sh.getRange(EXCESOS_FILA_ENC + 1, col[k], n, 1).getDisplayValues() : null; };
     const ids = leerTxt('id'), fechas = leer('fecha'), patentes = leerTxt('patente');
     const duraciones = leerTxt('duracion'), calidades = leerTxt('calidadGps');
+    const durOrvis = leerTxt('durOrvis'), limites = leer('lim');
 
     const ahora = Date.now() / 1000;
     const pendientes = [];
     for (let i = 0; i < n; i++) {
       if (!String(ids[i][0] || '').trim()) continue;
-      if (calidades && String(calidades[i][0] || '').trim()) continue;
+      // Listo = tiene calidad y duración (las filas revisadas antes de medir la
+      // duración se vuelven a revisar una vez).
+      if (calidades && String(calidades[i][0] || '').trim() && durOrvis && String(durOrvis[i][0] || '').trim()) continue;
       const iso = excesosFecha_(fechas[i][0]);
       if (!iso) continue;
       const t = excesosEpoch_(iso);
       if (ahora - t < EXCESOS_SAT_ESPERA_MIN * 60) continue;
-      pendientes.push({ i: i, t: t, patente: patentes[i][0], dur: duraciones ? excesosDuracionSeg_(duraciones[i][0]) : null });
+      pendientes.push({ i: i, t: t, patente: patentes[i][0], dur: duraciones ? excesosDuracionSeg_(duraciones[i][0]) : null,
+        lim: limites ? excesosNum_(limites[i][0]) : null });
     }
     if (!pendientes.length) return;
     pendientes.sort(function(a, b) { return b.t - a.t; }); // más recientes primero
 
-    col = excesosAsegurarColsRevision_(sh, col, ['satGps', 'calidadGps']);
+    col = excesosAsegurarColsRevision_(sh, col, ['satGps', 'calidadGps', 'durOrvis']);
     sid = orvisSesion_();
     const unidades = orvisMapaUnidades_(sid);
 
@@ -6069,13 +6142,12 @@ function revisarSatelitesExcesos() {
       if (Date.now() - t0 > 4.5 * 60 * 1000) break; // margen bajo el límite de 6 min
       const p = pendientes[k];
       const fila = EXCESOS_FILA_ENC + 1 + p.i;
-      let res = excesosConsultarGps_(sid, unidades, p.patente, p.t, p.dur);
+      let res = excesosConsultarGps_(sid, unidades, p.patente, p.t, p.dur, p.lim);
       if (!res) {
         if (ahora - p.t < EXCESOS_SAT_REINTENTO_H * 3600) continue; // puede llegar tarde (caja negra)
-        res = { sats: '', calidad: 'Sin datos: Orvis no tiene mensajes GPS en ese horario' };
+        res = { sats: '', calidad: 'Sin datos: Orvis no tiene mensajes GPS en ese horario', dur: '—' };
       }
-      sh.getRange(fila, col.satGps).setValue(res.sats);
-      sh.getRange(fila, col.calidadGps).setValue(res.calidad);
+      excesosEscribirGps_(sh, col, fila, res);
       hechos++;
     }
   } finally {
@@ -6105,7 +6177,9 @@ function revisarGpsExceso(params) {
     fila = EXCESOS_FILA_ENC + 1 + i;
   }
   function celda(k) { return col[k] ? sh.getRange(fila, col[k]).getDisplayValue() : ''; }
-  if (celda('calidadGps')) return { satGps: excesosNum_(celda('satGps')), calidadGps: celda('calidadGps') };
+  if (celda('calidadGps') && celda('durOrvis')) {
+    return { satGps: excesosNum_(celda('satGps')), calidadGps: celda('calidadGps'), durOrvis: celda('durOrvis') };
+  }
 
   const iso = col.fecha ? excesosFecha_(sh.getRange(fila, col.fecha).getValue()) : '';
   if (!iso) return { pendiente: true, motivo: 'El exceso no tiene fecha y hora GPS' };
@@ -6116,12 +6190,12 @@ function revisarGpsExceso(params) {
 
   const sid = orvisSesion_();
   try {
-    const res = excesosConsultarGps_(sid, orvisMapaUnidades_(sid), celda('patente'), t, excesosDuracionSeg_(celda('duracion')));
+    const res = excesosConsultarGps_(sid, orvisMapaUnidades_(sid), celda('patente'), t,
+      excesosDuracionSeg_(celda('duracion')), excesosNum_(celda('lim')));
     if (!res) return { pendiente: true, motivo: 'Orvis aún no tiene mensajes GPS de ese horario' };
-    if (!col.satGps || !col.calidadGps) col = excesosAsegurarColsRevision_(sh, col, ['satGps', 'calidadGps']);
-    sh.getRange(fila, col.satGps).setValue(res.sats);
-    sh.getRange(fila, col.calidadGps).setValue(res.calidad);
-    return { satGps: res.sats === '' ? null : res.sats, calidadGps: res.calidad };
+    if (!col.satGps || !col.calidadGps || !col.durOrvis) col = excesosAsegurarColsRevision_(sh, col, ['satGps', 'calidadGps', 'durOrvis']);
+    excesosEscribirGps_(sh, col, fila, res);
+    return { satGps: res.sats === '' ? null : res.sats, calidadGps: res.calidad, durOrvis: res.dur };
   } finally {
     try { orvisLlamar_('core/logout', {}, sid); } catch (e) {}
   }
