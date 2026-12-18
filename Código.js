@@ -5910,6 +5910,7 @@ const EXCESOS_SAT_MIN = 6;          // menos satélites que esto = posible salto
 const EXCESOS_SALTO_KMH = 150;      // velocidad entre dos puntos seguidos que delata un salto
 const EXCESOS_SAT_POR_VUELTA = 80;  // filas como máximo por ejecución
 const EXCESOS_SAT_ESPERA_MIN = 3;   // no revisar excesos más nuevos (los mensajes aún llegan)
+const EXCESOS_GPS_REGLA = 'mitad-puntos-v1'; // cambiarlo fuerza una nueva revisión de todas las filas
 const EXCESOS_SAT_REINTENTO_H = 6;  // sin mensajes antes de esto: se reintenta en la próxima vuelta
 
 function orvisLlamar_(svc, params, sid) {
@@ -5984,7 +5985,9 @@ function excesosSegTexto_(seg) {
 //   · sats: el menor número de satélites en el tramo del exceso.
 //   · dur: cuánto rato y en cuántos puntos seguidos la velocidad estuvo sobre
 //     el límite (los puntos más cercanos a la hora de la alerta).
-//   · calidad: "Posible salto" si hay pocos satélites, un brinco de posición
+//   · calidad: "Posible salto" si la mitad o más de los puntos del exceso
+//     tuvo menos de 6 satélites (un punto aislado con mala señal dentro de un
+//     exceso largo no basta), si hay un brinco de posición
 //     o una velocidad que no calza con la distancia recorrida entre puntos.
 //     Un exceso breve (un punto o < 30 s) NO basta por sí solo: hay equipos
 //     que reportan una vez por minuto; solo se agrega como detalle.
@@ -6060,14 +6063,27 @@ function excesosAnalizarGps_(mensajes, t0, durSeg, lim) {
       : excesosSegTexto_(seg) + ' sobre el límite (' + n + ' puntos)';
   }
 
+  // Mala señal: puntos del exceso (la racha sobre el límite; sin racha, el
+  // tramo revisado) con menos satélites que el mínimo.
+  const ptsExceso = racha ? pts.slice(racha.ini, racha.fin + 1) : tramo;
+  const conSat = ptsExceso.filter(function(p) { return typeof p.sc === 'number'; });
+  const malos = conSat.filter(function(p) { return p.sc < EXCESOS_SAT_MIN; });
+  const malaSenal = malos.length > 0 && malos.length * 2 >= conSat.length;
+  const detalleSat = malos.length + ' de ' + conSat.length + ' punto' + (conSat.length === 1 ? '' : 's') +
+    ' con menos de ' + EXCESOS_SAT_MIN + ' satélites';
+
   const motivos = [];
-  if (satMin != null && satMin < EXCESOS_SAT_MIN) motivos.push(satMin + ' satélite' + (satMin === 1 ? '' : 's'));
+  if (malaSenal) {
+    const minMalo = Math.min.apply(null, malos.map(function(p) { return p.sc; }));
+    motivos.push(conSat.length === 1 ? minMalo + ' satélite' + (minMalo === 1 ? '' : 's')
+      : 'mala señal en ' + detalleSat.replace(' con menos de ' + EXCESOS_SAT_MIN + ' satélites', '') + ' (mín. ' + minMalo + ' satélites)');
+  }
   if (salto > EXCESOS_SALTO_KMH) motivos.push('brinco de posición (≈' + Math.round(salto) + ' km/h entre dos puntos)');
   if (noCalza) motivos.push('velocidad que no calza con el recorrido (equipo ' + noCalza.equipo + ' km/h, recorrido ≈' + noCalza.recorrido + ' km/h)');
   if (motivos.length && breve) motivos.push('exceso breve (' + (dur.indexOf('Un solo') === 0 ? 'un solo punto' : dur.split(' sobre')[0]) + ')');
   return {
     sats: satMin == null ? '' : satMin,
-    calidad: motivos.length ? 'Posible salto: ' + motivos.join(', ') : 'OK',
+    calidad: motivos.length ? 'Posible salto: ' + motivos.join(', ') : 'OK' + (malos.length ? ' · ' + detalleSat : ''),
     dur: dur
   };
 }
@@ -6115,6 +6131,13 @@ function revisarSatelitesExcesos() {
     const leerTxt = function(k) { return col[k] ? sh.getRange(EXCESOS_FILA_ENC + 1, col[k], n, 1).getDisplayValues() : null; };
     const ids = leerTxt('id'), fechas = leer('fecha'), patentes = leerTxt('patente');
     const duraciones = leerTxt('duracion'), calidades = leerTxt('calidadGps');
+    // Cambio de regla (2026-12-18, "mitad de los puntos"): se vacía una vez la
+    // columna de duración para que todas las filas se vuelvan a revisar.
+    const props = PropertiesService.getScriptProperties();
+    if (props.getProperty('EXCESOS_GPS_REGLA') !== EXCESOS_GPS_REGLA && col.durOrvis) {
+      sh.getRange(EXCESOS_FILA_ENC + 1, col.durOrvis, n, 1).clearContent();
+      props.setProperty('EXCESOS_GPS_REGLA', EXCESOS_GPS_REGLA);
+    }
     const durOrvis = leerTxt('durOrvis'), limites = leer('lim');
 
     const ahora = Date.now() / 1000;

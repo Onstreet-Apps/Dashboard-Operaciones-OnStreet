@@ -2649,7 +2649,7 @@ function exEsSaltoGps_(x) { return /^posible salto/i.test(x.calidadGps || ''); }
 function exGpsTexto_(x) {
   if (!x.calidadGps) return 'Pendiente de revisar';
   return (x.satGps != null ? x.satGps + ' satélite' + (x.satGps === 1 ? '' : 's') + ' · ' : '') +
-    (x.calidadGps === 'OK' ? 'señal confiable' : x.calidadGps);
+    (/^OK\b/.test(x.calidadGps) ? 'señal confiable' + x.calidadGps.slice(2) : x.calidadGps);
 }
 function exAvisoGpsHtml_(x) {
   return exEsSaltoGps_(x)
