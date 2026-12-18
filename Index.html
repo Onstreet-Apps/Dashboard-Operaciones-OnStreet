@@ -2511,6 +2511,7 @@ function exLlamar_(source, params) {
       const r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
       if (source === 'excesos') r.getExcesosVelocidad(params);
       else if (source === 'exceso_verificar') r.verificarLimiteExceso(params);
+      else if (source === 'exceso_gps') r.revisarGpsExceso(params);
       else r.decidirExcesoVelocidad(params);
     } else {
       authFetch(source, params).then(resolve).catch(reject);
@@ -2643,6 +2644,56 @@ function exFechaLarga_(iso) {
   return iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) + ' ' + iso.slice(11, 16);
 }
 
+// Calidad de la señal GPS del exceso (columna "Calidad GPS" que llena revisarSatelitesExcesos).
+function exEsSaltoGps_(x) { return /^posible salto/i.test(x.calidadGps || ''); }
+function exGpsTexto_(x) {
+  if (!x.calidadGps) return 'Pendiente de revisar';
+  return (x.satGps != null ? x.satGps + ' satélite' + (x.satGps === 1 ? '' : 's') + ' · ' : '') +
+    (/^OK\b/.test(x.calidadGps) ? 'señal confiable' + x.calidadGps.slice(2) : x.calidadGps);
+}
+function exAvisoGpsHtml_(x) {
+  return exEsSaltoGps_(x)
+    ? '<div class="ex-aviso" style="background:var(--warn-bg);color:var(--warn-fg)">⚠ <b>Posible salto del GPS</b>: ' + exEsc(x.calidadGps.replace(/^posible salto:\s*/i, '')) +
+      '. Con menos de 6 satélites o un brinco de posición, la velocidad medida puede no ser real: revísalo antes de validar.</div>'
+    : '';
+}
+function exBadgeGpsHtml_(x) {
+  return exEsSaltoGps_(x) ? ' <span class="ex-badge-gps" title="' + exEsc(x.calidadGps) + '" style="font-size:11px;font-weight:600;color:var(--warn-fg);background:var(--warn-bg);padding:1px 6px;border-radius:6px">⚠ GPS</span>' : '';
+}
+// Al abrir un exceso sin "Calidad GPS", se pide la revisión a Orvis en el
+// momento (una vez por exceso y sesión) y se actualiza la ficha sin redibujarla.
+const exGpsPedidos = {};
+function exPedirGps_(x) {
+  if ((x.calidadGps && x.durOrvis) || exGpsPedidos[x.id]) return;
+  exGpsPedidos[x.id] = true;
+  const dd = document.getElementById('exGpsDato');
+  if (dd && !x.calidadGps) dd.textContent = 'Revisando en Orvis…';
+  exLlamar_('exceso_gps', { token: sessionToken || null, id: x.id, fila: x.fila }).then(function(r) {
+    if (r && r.calidadGps) { x.satGps = r.satGps; x.calidadGps = r.calidadGps; x.durOrvis = r.durOrvis || ''; }
+    if (exSelId !== x.id) return;
+    const du = document.getElementById('exDurDato');
+    if (du && x.durOrvis) du.textContent = exDuracionTexto_(x);
+    const dd2 = document.getElementById('exGpsDato');
+    if (dd2) {
+      dd2.textContent = r && r.calidadGps ? exGpsTexto_(x) : (r && r.motivo ? 'Pendiente: ' + r.motivo.charAt(0).toLowerCase() + r.motivo.slice(1) : 'Pendiente de revisar');
+      dd2.style.color = exEsSaltoGps_(x) ? 'var(--warn-fg)' : '';
+      dd2.style.fontWeight = exEsSaltoGps_(x) ? '600' : '';
+    }
+    const av = document.getElementById('exGpsAviso');
+    if (av) av.innerHTML = exAvisoGpsHtml_(x);
+    const tit = document.querySelector('#exLista .ex-item[data-id="' + CSS.escape(x.id) + '"] .ex-item-tit');
+    if (tit && exEsSaltoGps_(x) && !tit.querySelector('.ex-badge-gps')) tit.insertAdjacentHTML('beforeend', exBadgeGpsHtml_(x));
+  }).catch(function() {
+    delete exGpsPedidos[x.id]; // se reintenta la próxima vez que lo abra
+    const dd3 = document.getElementById('exGpsDato');
+    if (dd3 && exSelId === x.id) dd3.textContent = 'Pendiente de revisar';
+  });
+}
+// Duración: la medida en los mensajes de Orvis; si aún no está, la de la alerta.
+function exDuracionTexto_(x) {
+  if (x.durOrvis && x.durOrvis !== '—') return x.durOrvis;
+  return (x.duracion || '—') + (x.velMax != null ? ' · máxima ' + x.velMax + ' km/h' : '');
+}
 function exBadgeDecision_(d) {
   const cls = d === 'Validado' ? 'badge-ok' : d === 'Desestimado' ? 'badge-sinic' : d === 'En revisión' ? 'badge-warn' : 'badge-pend';
   return '<span class="badge ' + cls + '">' + exEsc(d || 'Pendiente') + '</span>';
@@ -2669,7 +2720,8 @@ function exRender() {
       const lim = (x.vel != null && x.lim != null) ? x.vel + ' en ' + x.lim : '';
       return '<div class="ex-item' + (x.id === exSelId ? ' sel' : '') + '" data-id="' + exEsc(x.id) + '">' +
         '<span class="ex-item-dot" style="background:' + exColorZona_(x.tipo) + '"></span>' +
-        '<div style="min-width:0"><div class="ex-item-tit">' + exEsc(x.movil || x.patente) + '</div>' +
+        '<div style="min-width:0"><div class="ex-item-tit">' + exEsc(x.movil || x.patente) +
+        exBadgeGpsHtml_(x) + '</div>' +
         '<div class="ex-item-sub">' + exEsc(sub) + '</div></div>' +
         '<div class="ex-item-exc">' + exEsc(exc) + '<small style="color:var(--text-3)">' + exEsc(lim) + '</small>' +
         (est.value === 'todos' ? '<small>' + exBadgeDecision_(x.decision) + '</small>' : '') + '</div></div>';
@@ -3804,6 +3856,8 @@ function exRenderDetalle_() {
     aviso = '<div class="ex-aviso" style="background:var(--warn-bg);color:var(--warn-fg)">' + (ver.propia ? 'Aquí' : 'A ' + ver.distancia + ' m') + ' se verificó que <b>no hay señalética</b> de velocidad.</div>';
   }
 
+  const avisoGps = '<div id="exGpsAviso">' + exAvisoGpsHtml_(x) + '</div>';
+
   // Otros excesos del mismo conductor (para contexto).
   const otros = x.conductor ? exData.excesos.filter(e => e.id !== x.id && e.conductor === x.conductor)
     .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')) : [];
@@ -3888,7 +3942,7 @@ function exRenderDetalle_() {
     '<div><div class="ex-vel-lab">Límite según Orvis</div><div class="ex-vel-num">' + exEsc(x.lim != null ? x.lim : '—') + ' <small>km/h</small></div></div>' +
     '<div style="background:var(--danger-bg)"><div class="ex-vel-lab">Exceso</div><div class="ex-vel-num" style="color:var(--danger-fg)">' + exEsc(x.exc != null ? '+' + x.exc : '—') + ' <small>km/h</small></div></div>' +
     '</div>' +
-    contraste + aviso +
+    contraste + aviso + avisoGps +
     (verSV ? visual + verif : '') +
     '<div class="ex-det-cols" style="margin-top:' + (verSV ? '14px' : '0') + '"><div>' +
     (verSV ? '' : visual) +
@@ -3897,7 +3951,8 @@ function exRenderDetalle_() {
     (urlMapa ? '<a href="' + urlMapa + '" target="_blank" rel="noopener">📍 Google Maps</a>' : '') + '</div></div>' +
     '<dl class="ex-datos">' +
     '<dt>Fecha y hora</dt><dd>' + exEsc(exFechaLarga_(x.fecha)) + '</dd>' +
-    '<dt>Duración</dt><dd>' + exEsc(x.duracion || '—') + (x.velMax != null ? ' · máxima ' + exEsc(x.velMax) + ' km/h' : '') + '</dd>' +
+    '<dt>Duración</dt><dd id="exDurDato">' + exEsc(exDuracionTexto_(x)) + '</dd>' +
+    '<dt>Señal GPS</dt><dd id="exGpsDato"' + (exEsSaltoGps_(x) ? ' style="color:var(--warn-fg);font-weight:600"' : '') + '>' + exEsc(exGpsTexto_(x)) + '</dd>' +
     '<dt>Zona</dt><dd><span style="color:' + exColorZona_(x.tipo) + ';font-weight:600">' + exEsc(x.tipo || '—') + '</span></dd>' +
     '<dt>Lugar</dt><dd>' + exEsc(x.ubic || '—') + '</dd>' +
     '<dt>Conductor</dt><dd>' + exEsc(x.conductor || '—') + (x.titular && x.titular !== 'Sin inicio de ruta' ? ' <span class="badge ' + (x.titular === 'Titular' ? 'badge-titular' : 'badge-reemplazo') + '">' + exEsc(x.titular) + '</span>' : '') +
@@ -3909,6 +3964,7 @@ function exRenderDetalle_() {
     (verSV ? '' : verif) +
     '<div class="ex-ctx">' + ctx + '</div>' +
     estado + decidir;
+  exPedirGps_(x);
 
   if (x.coord && !verSV && typeof L !== 'undefined') {
     exMiniMap = L.map('exMapa', { zoomControl: true, attributionControl: true }).setView(x.coord, 16);
