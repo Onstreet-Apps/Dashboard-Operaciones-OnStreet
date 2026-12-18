@@ -299,6 +299,9 @@ function doGet(e) {
         decision: params.decision || '', motivo: params.motivo || '', medida: params.medida || ''
       });
 
+    } else if (source === 'exceso_gps') {
+      result = revisarGpsExceso({ token: params.token || null, id: params.id || '', fila: params.fila || '' });
+
     } else if (source === 'exceso_verificar') {
       result = verificarLimiteExceso({
         token: params.token || null, id: params.id || '', fila: params.fila || '',
@@ -5894,17 +5897,19 @@ function exalEsMlp_(x) {
 
 // ── Satélites GPS de cada exceso (detección de "saltos") ──
 // Un exceso medido con pocos satélites suele ser un salto del GPS: la posición
-// brinca y el equipo calcula una velocidad que no existió. Cada 15 minutos se
+// brinca y el equipo calcula una velocidad que no existió. Cada 5 minutos se
 // toman los excesos sin revisar, se piden a Orvis (API Wialon) los mensajes de
 // esa patente alrededor de la hora del exceso y se anota en el Unificador:
 //   · "Satélites GPS (mín.)": el menor número de satélites en el tramo.
 //   · "Calidad GPS": "OK", "Posible salto: …" o por qué no se pudo revisar.
-// El token (solo lectura) va en Propiedades del script → ORVIS_TOKEN.
+// Además, al abrir en el dashboard un exceso sin revisar, se revisa en el
+// momento (revisarGpsExceso). El token (solo lectura) va en Propiedades del
+// script → ORVIS_TOKEN.
 const ORVIS_API = 'https://hst-api.wialon.us/wialon/ajax.html';
 const EXCESOS_SAT_MIN = 6;          // menos satélites que esto = posible salto
 const EXCESOS_SALTO_KMH = 150;      // velocidad entre dos puntos seguidos que delata un salto
 const EXCESOS_SAT_POR_VUELTA = 80;  // filas como máximo por ejecución
-const EXCESOS_SAT_ESPERA_MIN = 10;  // no revisar excesos más nuevos (los mensajes aún llegan)
+const EXCESOS_SAT_ESPERA_MIN = 3;   // no revisar excesos más nuevos (los mensajes aún llegan)
 const EXCESOS_SAT_REINTENTO_H = 6;  // sin mensajes antes de esto: se reintenta en la próxima vuelta
 
 function orvisLlamar_(svc, params, sid) {
@@ -6005,10 +6010,30 @@ function excesosAnalizarGps_(mensajes, t0, durSeg) {
   };
 }
 
-// Ejecutado por el activador cada 15 minutos (instalarRevisionSatelitesExcesos).
+// Revisa un exceso en Orvis. Devuelve { sats, calidad } o null si Orvis aún
+// no tiene mensajes en ese horario (puede llegar tarde).
+function excesosConsultarGps_(sid, unidades, patente, t, durSeg) {
+  const idUnidad = unidades[excesosPatenteNorm_(patente)];
+  if (!idUnidad) return { sats: '', calidad: 'Sin datos: patente no encontrada en Orvis' };
+  const dur = durSeg || 60;
+  const r = orvisLlamar_('messages/load_interval', {
+    itemId: idUnidad, timeFrom: Math.floor(t - 180), timeTo: Math.ceil(t + dur + 180),
+    flags: 0, flagsMask: 0xFF00, loadCount: 0xFFFFFFFF
+  }, sid);
+  return excesosAnalizarGps_(r.messages, t, dur);
+}
+
+function excesosEpoch_(iso) {
+  return Utilities.parseDate(iso, 'America/Santiago', "yyyy-MM-dd'T'HH:mm:ss").getTime() / 1000;
+}
+
+// Ejecutado por el activador cada 5 minutos (instalarRevisionSatelitesExcesos).
+// No usa el candado del script (lo usan las decisiones de los jefes): marca en
+// caché que hay una vuelta en curso para no correr dos a la vez.
 function revisarSatelitesExcesos() {
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(1000)) return; // otra vuelta en curso
+  const cache = CacheService.getScriptCache();
+  if (cache.get('sat_excesos_corriendo')) return; // otra vuelta en curso
+  cache.put('sat_excesos_corriendo', '1', 360);
   const t0 = Date.now();
   let sid = null, hechos = 0;
   try {
@@ -6029,7 +6054,7 @@ function revisarSatelitesExcesos() {
       if (calidades && String(calidades[i][0] || '').trim()) continue;
       const iso = excesosFecha_(fechas[i][0]);
       if (!iso) continue;
-      const t = Utilities.parseDate(iso, 'America/Santiago', "yyyy-MM-dd'T'HH:mm:ss").getTime() / 1000;
+      const t = excesosEpoch_(iso);
       if (ahora - t < EXCESOS_SAT_ESPERA_MIN * 60) continue;
       pendientes.push({ i: i, t: t, patente: patentes[i][0], dur: duraciones ? excesosDuracionSeg_(duraciones[i][0]) : null });
     }
@@ -6044,21 +6069,10 @@ function revisarSatelitesExcesos() {
       if (Date.now() - t0 > 4.5 * 60 * 1000) break; // margen bajo el límite de 6 min
       const p = pendientes[k];
       const fila = EXCESOS_FILA_ENC + 1 + p.i;
-      const idUnidad = unidades[excesosPatenteNorm_(p.patente)];
-      let res;
-      if (!idUnidad) {
-        res = { sats: '', calidad: 'Sin datos: patente no encontrada en Orvis' };
-      } else {
-        const dur = p.dur || 60;
-        const r = orvisLlamar_('messages/load_interval', {
-          itemId: idUnidad, timeFrom: Math.floor(p.t - 180), timeTo: Math.ceil(p.t + dur + 180),
-          flags: 0, flagsMask: 0xFF00, loadCount: 0xFFFFFFFF
-        }, sid);
-        res = excesosAnalizarGps_(r.messages, p.t, dur);
-        if (!res) {
-          if (ahora - p.t < EXCESOS_SAT_REINTENTO_H * 3600) continue; // puede llegar tarde (caja negra)
-          res = { sats: '', calidad: 'Sin datos: Orvis no tiene mensajes GPS en ese horario' };
-        }
+      let res = excesosConsultarGps_(sid, unidades, p.patente, p.t, p.dur);
+      if (!res) {
+        if (ahora - p.t < EXCESOS_SAT_REINTENTO_H * 3600) continue; // puede llegar tarde (caja negra)
+        res = { sats: '', calidad: 'Sin datos: Orvis no tiene mensajes GPS en ese horario' };
       }
       sh.getRange(fila, col.satGps).setValue(res.sats);
       sh.getRange(fila, col.calidadGps).setValue(res.calidad);
@@ -6066,18 +6080,60 @@ function revisarSatelitesExcesos() {
     }
   } finally {
     if (sid) { try { orvisLlamar_('core/logout', {}, sid); } catch (e) {} }
-    lock.releaseLock();
+    cache.remove('sat_excesos_corriendo');
     console.log('revisarSatelitesExcesos: ' + hechos + ' filas en ' + Math.round((Date.now() - t0) / 1000) + ' s');
   }
 }
 
-// Ejecutar UNA vez desde el editor para dejar la revisión automática cada 15 min.
+// Dashboard: al abrir un exceso que aún no tiene "Calidad GPS", se revisa en el
+// momento. Si es muy reciente (los mensajes aún llegan) o Orvis todavía no tiene
+// datos, responde pendiente y lo completa el activador en su próxima vuelta.
+function revisarGpsExceso(params) {
+  const usuario = verificarToken_((params && params.token) || null);
+  if (!usuario) return { error: 'token_invalido' };
+  const id = String((params && params.id) || '').trim();
+  if (!id) return { error: 'Falta el ID del evento' };
+
+  const sh = excesosHoja_();
+  let col = excesosColumnas_(sh);
+  let fila = parseInt((params && params.fila) || '0', 10);
+  if (!(fila > EXCESOS_FILA_ENC && String(sh.getRange(fila, col.id).getValue()).trim() === id)) {
+    const n = sh.getLastRow() - EXCESOS_FILA_ENC;
+    const ids = n > 0 ? sh.getRange(EXCESOS_FILA_ENC + 1, col.id, n, 1).getValues() : [];
+    const i = ids.findIndex(function(r) { return String(r[0]).trim() === id; });
+    if (i < 0) return { error: 'No se encontró el exceso ' + id + ' en la hoja' };
+    fila = EXCESOS_FILA_ENC + 1 + i;
+  }
+  function celda(k) { return col[k] ? sh.getRange(fila, col[k]).getDisplayValue() : ''; }
+  if (celda('calidadGps')) return { satGps: excesosNum_(celda('satGps')), calidadGps: celda('calidadGps') };
+
+  const iso = col.fecha ? excesosFecha_(sh.getRange(fila, col.fecha).getValue()) : '';
+  if (!iso) return { pendiente: true, motivo: 'El exceso no tiene fecha y hora GPS' };
+  const t = excesosEpoch_(iso);
+  if (Date.now() / 1000 - t < EXCESOS_SAT_ESPERA_MIN * 60) {
+    return { pendiente: true, motivo: 'Exceso muy reciente: Orvis todavía está recibiendo sus mensajes GPS' };
+  }
+
+  const sid = orvisSesion_();
+  try {
+    const res = excesosConsultarGps_(sid, orvisMapaUnidades_(sid), celda('patente'), t, excesosDuracionSeg_(celda('duracion')));
+    if (!res) return { pendiente: true, motivo: 'Orvis aún no tiene mensajes GPS de ese horario' };
+    if (!col.satGps || !col.calidadGps) col = excesosAsegurarColsRevision_(sh, col, ['satGps', 'calidadGps']);
+    sh.getRange(fila, col.satGps).setValue(res.sats);
+    sh.getRange(fila, col.calidadGps).setValue(res.calidad);
+    return { satGps: res.sats === '' ? null : res.sats, calidadGps: res.calidad };
+  } finally {
+    try { orvisLlamar_('core/logout', {}, sid); } catch (e) {}
+  }
+}
+
+// Ejecutar UNA vez desde el editor para dejar la revisión automática cada 5 min.
 function instalarRevisionSatelitesExcesos() {
   ScriptApp.getProjectTriggers().forEach(function(tr) {
     if (tr.getHandlerFunction() === 'revisarSatelitesExcesos') ScriptApp.deleteTrigger(tr);
   });
-  ScriptApp.newTrigger('revisarSatelitesExcesos').timeBased().everyMinutes(15).create();
-  Logger.log('Activador instalado: revisarSatelitesExcesos cada 15 minutos.');
+  ScriptApp.newTrigger('revisarSatelitesExcesos').timeBased().everyMinutes(5).create();
+  Logger.log('Activador instalado: revisarSatelitesExcesos cada 5 minutos.');
 }
 
 // Prueba desde el editor: confirma que el token sirve y cuántas patentes reconoce.
