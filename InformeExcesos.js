@@ -52,7 +52,51 @@ function infNormalizar_(enc, filas) {
       zona: lim == null ? 'Sin dato' : lim <= 50 ? 'Zona urbana (≤ 50)' : lim <= 70 ? 'Otras vías (60–70)' : 'Carretera (≥ 80)'
     });
   });
+  const mapa = infUnificarNombres_(out.map(function(e) { return e.conductor; }));
+  out.forEach(function(e) { if (mapa[e.conductor]) e.conductor = mapa[e.conductor]; });
   return out;
+}
+
+// Une las variantes de un mismo conductor: «Hugo Villagran» y «Hugo Andrés
+// Villagran Soto» son la misma persona si todas las palabras del nombre corto
+// (al menos dos) están en el largo; no importan tildes, mayúsculas ni el orden.
+// Si el nombre corto calza con dos personas distintas no se une, porque podrían
+// ser dos conductores. Recibe todos los nombres (con repeticiones) y devuelve
+// { nombre tal como viene: nombre más completo }. Es la misma lógica que
+// exUnificarNombres_ del dashboard (Index.html).
+function infUnificarNombres_(nombres) {
+  const palabras = function(s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
+  };
+  const grupos = {};
+  nombres.forEach(function(n) {
+    n = String(n || '').trim();
+    if (!n || /^sin (conductor|asignaci)/i.test(n)) return;
+    const p = palabras(n); if (!p.length) return;
+    const set = p.reduce(function(o, w) { o[w] = 1; return o; }, {});
+    const k = Object.keys(set).sort().join(' ');
+    const g = grupos[k] || (grupos[k] = { set: set, n: Object.keys(set).length, variantes: {} });
+    g.variantes[n] = (g.variantes[n] || 0) + 1;
+  });
+  const lista = Object.keys(grupos).map(function(k) { return grupos[k]; }).sort(function(a, b) { return b.n - a.n; });
+  lista.forEach(function(g, i) {
+    g.raiz = g;
+    if (g.n < 2) return;
+    const raices = [];
+    for (let j = 0; j < i; j++) {
+      const o = lista[j];
+      if (Object.keys(g.set).every(function(w) { return o.set[w]; }) && raices.indexOf(o.raiz) < 0) raices.push(o.raiz);
+    }
+    if (raices.length === 1) g.raiz = raices[0];
+  });
+  const mapa = {};
+  lista.forEach(function(g) {
+    const v = g.raiz.variantes;
+    const nombre = Object.keys(v).sort(function(a, b) { return v[b] - v[a] || b.length - a.length; })[0];
+    Object.keys(g.variantes).forEach(function(n) { mapa[n] = nombre; });
+  });
+  return mapa;
 }
 
 // ---------- Cálculo ----------
