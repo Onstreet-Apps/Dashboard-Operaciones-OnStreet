@@ -100,7 +100,7 @@
 @media (max-width:1000px){.ex-grid{grid-template-columns:minmax(0,1fr)}.ex-det-panel{min-height:0}.ex-lista{max-height:360px}.ex-det-cols{grid-template-columns:1fr}}
 @media (max-width:900px){.ex-kpi-grid{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:520px){.ex-vel-num{font-size:20px}}
-/* Estadísticas de excesos */
+/* Estilos est-* (los usa el informe de excesos) */
 .est-kpi-grid{grid-template-columns:repeat(6,1fr)}
 @media (max-width:1200px){.est-kpi-grid{grid-template-columns:repeat(3,1fr)}}
 .est-h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -1774,7 +1774,6 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
       <span class="ex-vista">
         <button type="button" class="active" id="exSecBtnGeneral" onclick="exSeccion('general')">Excesos</button>
         <button type="button" id="exSecBtnMLP" onclick="exSeccion('mlp')">Excesos MLP</button>
-        <button type="button" id="exSecBtnEst" onclick="exSeccion('est')">Estadísticas</button>
         <button type="button" id="exSecBtnInf" onclick="exSeccion('inf')">Informe</button>
       </span>
     </div>
@@ -1847,117 +1846,14 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
     </div>
     </div>
 
-    <!-- ===== Estadísticas de excesos (dentro de Excesos) ===== -->
-    <div id="exSecEst" style="display:none">
+
+    <!-- ===== Informe semanal y mensual de excesos (dentro de Excesos) ===== -->
+    <div id="exSecInf" style="display:none">
     <div class="inf-franja">
       <div class="inf-franja-txt"><b>📨 Informes de excesos para enviar</b>Saca o envía el informe cuando quieras (mañana, tarde o cuando lo pidan), con vista previa y correos editables.</div>
       <button type="button" class="inf-btn-dest" onclick="infAbrir('diario')" title="Excesos de hoy por conductor y vehículo, mañana y tarde, vs día anterior">📄 Informe diario</button>
       <button type="button" class="inf-btn-dest sec" onclick="infAbrir('detallado')" title="Evolución semanal o mensual">📊 Informe detallado</button>
     </div>
-    <div class="panel est-barra-sup" style="margin-bottom:14px">
-      <div class="filter-row" style="margin-bottom:0">
-        <span class="ex-vista est-tabs">
-          <button type="button" data-p="tend" onclick="estPestana('tend')">Tendencia</button>
-          <button type="button" data-p="resp" onclick="estPestana('resp')">Responsables</button>
-          <button type="button" data-p="rev" onclick="estPestana('rev')">Revisión</button>
-          <button type="button" data-p="donde" onclick="estPestana('donde')">Dónde y cuándo</button>
-        </span>
-        <span style="flex:1"></span>
-        <select id="estFiltPeriodo" onchange="estRender()" aria-label="Período">
-          <option value="30" selected>Últimos 30 días</option>
-          <option value="90">Últimos 90 días</option>
-          <option value="180">Últimos 6 meses</option>
-          <option value="365">Último año</option>
-          <option value="mes">Mes en curso</option>
-          <option value="todo">Todo el período</option>
-        </select>
-        <button class="btn-refresh" id="estBtnRecargar" onclick="loadExcesos()">Recargar</button>
-      </div>
-    </div>
-
-    <div class="kpi-grid est-kpi-grid">
-      <div class="kpi warn"><div class="kpi-label">Excesos</div><div class="kpi-val" id="estKpiTotal">—</div><div class="kpi-sub" id="estKpiTotalSub">—</div></div>
-      <div class="kpi ok"><div class="kpi-label">Validados</div><div class="kpi-val" id="estKpiVal">—</div><div class="kpi-sub" id="estKpiValSub">—</div></div>
-      <div class="kpi danger"><div class="kpi-label">Por revisar</div><div class="kpi-val" id="estKpiPend">—</div><div class="kpi-sub" id="estKpiPendSub">—</div></div>
-      <div class="kpi info"><div class="kpi-label">Tiempo de revisión</div><div class="kpi-val" id="estKpiTiempo">—</div><div class="kpi-sub" id="estKpiTiempoSub">mediana desde el exceso</div></div>
-      <div class="kpi info"><div class="kpi-label">Exceso promedio</div><div class="kpi-val" id="estKpiProm">—</div><div class="kpi-sub" id="estKpiPromSub">validados</div></div>
-      <div class="kpi danger"><div class="kpi-label">Reincidentes</div><div class="kpi-val" id="estKpiReinc">—</div><div class="kpi-sub">conductores con 3 o más validados</div></div>
-    </div>
-
-    <!-- Pestaña: Tendencia -->
-    <div class="est-pest" data-p="tend">
-    <div class="panel">
-      <h2 class="est-h2">Evolución en el tiempo <span class="est-sub" id="estEvoSub"></span>
-        <span class="ex-vista est-ver"><button type="button" data-v="todos" onclick="estVerEvolucion('todos')">Todos</button><button type="button" data-v="val" onclick="estVerEvolucion('val')">Solo validados</button></span>
-        <span class="ex-vista est-gran" style="margin-left:0"><button type="button" data-g="dia" onclick="estGranularidad('dia')">Día</button><button type="button" data-g="sem" onclick="estGranularidad('sem')">Semana</button><button type="button" data-g="mes" onclick="estGranularidad('mes')">Mes</button></span>
-      </h2>
-      <div id="estEvo"></div>
-      <div class="est-leyenda" id="estEvoLeyenda"></div>
-    </div>
-    <div class="panel" style="margin-top:14px">
-      <h2 class="est-h2">% validado <span class="est-sub" id="estPctSub">· de los excesos ya decididos (validados ÷ validados + desestimados)</span></h2>
-      <div id="estPct"></div>
-      <div class="est-leyenda" id="estPctLeyenda"></div>
-    </div>
-    </div>
-
-    <!-- Pestaña: Responsables -->
-    <div class="est-pest" data-p="resp">
-    <div class="panel" style="margin-bottom:14px">
-      <h2 class="est-h2"><span id="estGrupoTit">Por jefe de operaciones</span>
-        <span class="ex-vista est-grupo"><button type="button" data-k="jefe" onclick="estAgrupar('jefe')">Jefe</button><button type="button" data-k="cliente" onclick="estAgrupar('cliente')">Cliente</button><button type="button" data-k="movil" onclick="estAgrupar('movil')">Móvil</button></span>
-      </h2>
-      <div id="estGrupo"></div>
-    </div>
-    <div class="panel">
-      <h2 class="est-h2">Por conductor <span class="est-sub">· la tendencia compara los validados de los últimos 30 días con los 30 anteriores</span></h2>
-      <div id="estCond"></div>
-    </div>
-    </div>
-
-    <!-- Pestaña: Revisión -->
-    <div class="est-pest" data-p="rev">
-    <div class="est-grid2" style="margin-bottom:14px">
-      <div class="panel">
-        <h2 class="est-h2">Antigüedad de lo pendiente <span class="est-sub">· cuánto llevan esperando los excesos por revisar</span></h2>
-        <div id="estAging"></div>
-      </div>
-      <div class="panel">
-        <h2 class="est-h2">Motivos de desestimación</h2>
-        <div id="estMotivos"></div>
-      </div>
-    </div>
-    <div class="panel" style="margin-bottom:14px">
-      <h2 class="est-h2">Revisores <span class="est-sub">· decisiones sobre los excesos del período</span></h2>
-      <div id="estRevisores"></div>
-    </div>
-    <div class="panel">
-      <h2 class="est-h2">Calidad del dato <span class="est-sub">· qué tan confiable es la alerta</span></h2>
-      <div id="estCalidad"></div>
-    </div>
-    </div>
-
-    <!-- Pestaña: Dónde y cuándo -->
-    <div class="est-pest" data-p="donde">
-    <div class="est-grid2" style="margin-bottom:14px">
-      <div class="panel">
-        <h2 class="est-h2">Gravedad del exceso <span class="est-sub">· km/h sobre el límite, validados, por zona</span></h2>
-        <div id="estGravedad"></div>
-      </div>
-      <div class="panel">
-        <h2 class="est-h2">Tramos críticos <span class="est-sub">· vías con más excesos validados</span></h2>
-        <div id="estLugares"></div>
-      </div>
-    </div>
-    <div class="panel">
-      <h2 class="est-h2">Día y hora <span class="est-sub">· cuándo ocurren los excesos (todos los estados)</span></h2>
-      <div id="estHeat"></div>
-    </div>
-    </div>
-    </div>
-
-    <!-- ===== Informe semanal y mensual de excesos (dentro de Excesos) ===== -->
-    <div id="exSecInf" style="display:none">
     <div class="panel inf-barra" style="margin-bottom:14px">
       <div class="filter-row" style="margin-bottom:0">
         <span class="ex-vista inf-vistas">
@@ -2297,21 +2193,18 @@ function switchTab(ev,name){
 let mlpData = null, mlpCargando = false, mlpSelId = null;
 let exSeccionActual = 'general';
 
-// Selector dentro de la pestaña Excesos: "Excesos" (bandeja general) / "Excesos MLP" / "Estadísticas".
+// Selector dentro de la pestaña Excesos: "Excesos" (bandeja general) / "Excesos MLP" / "Informe".
 function exSeccion(nombre) {
-  exSeccionActual = (nombre === 'mlp' || nombre === 'est' || nombre === 'inf') ? nombre : 'general';
-  const mlp = exSeccionActual === 'mlp', est = exSeccionActual === 'est', inf = exSeccionActual === 'inf', gen = exSeccionActual === 'general';
+  exSeccionActual = (nombre === 'mlp' || nombre === 'inf') ? nombre : 'general';
+  const mlp = exSeccionActual === 'mlp', inf = exSeccionActual === 'inf', gen = exSeccionActual === 'general';
   document.getElementById('exSecGeneral').style.display = gen ? '' : 'none';
   document.getElementById('exSecMLP').style.display = mlp ? '' : 'none';
-  document.getElementById('exSecEst').style.display = est ? '' : 'none';
   document.getElementById('exSecInf').style.display = inf ? '' : 'none';
   document.getElementById('exSecBtnGeneral').classList.toggle('active', gen);
   document.getElementById('exSecBtnMLP').classList.toggle('active', mlp);
-  document.getElementById('exSecBtnEst').classList.toggle('active', est);
   document.getElementById('exSecBtnInf').classList.toggle('active', inf);
   setTimeout(function() {
     if (mlp) { if (!mlpData) loadExcesosMLP(); else if (mlpMapa) mlpMapa.invalidateSize(); }
-    else if (est) { if (!exData) loadExcesos(); else estRender(); }
     else if (inf) { if (!exData) loadExcesos(); else infRender(); }
     else { if (!exData) loadExcesos(); else { if (exMiniMap) exMiniMap.invalidateSize(); if (exMapaG) exMapaG.invalidateSize(); } }
   }, 50);
@@ -2522,13 +2415,11 @@ function exLlamar_(source, params) {
 function loadExcesos() {
   if (exCargando) return;
   exCargando = true;
-  const btns = ['exBtnRecargar', 'estBtnRecargar'].map(id => document.getElementById(id)).filter(Boolean);
+  const btns = ['exBtnRecargar'].map(id => document.getElementById(id)).filter(Boolean);
   btns.forEach(b => { b.disabled = true; b.textContent = 'Cargando…'; });
-  if (!exData) document.getElementById('estEvo').innerHTML = '<div class="empty-msg" style="padding:30px;text-align:center;color:var(--text-3)">Cargando...</div>';
   function mostrarError(msg) {
     const html = '<div class="empty-msg" style="padding:24px;text-align:center;color:var(--danger-fg)">' + exEsc(msg) + '</div>';
     document.getElementById('exLista').innerHTML = html;
-    if (!exData) document.getElementById('estEvo').innerHTML = html;
   }
   exLlamar_('excesos', { token: sessionToken || null })
     .then(function(d) {
@@ -2538,6 +2429,8 @@ function loadExcesos() {
         return;
       }
       exData = d;
+      const nombres = exUnificarNombres_((d.excesos || []).map(x => x.conductor));
+      (d.excesos || []).forEach(function(x) { if (x.conductor && nombres[x.conductor.trim()]) { x.conductorOrig = x.conductor; x.conductor = nombres[x.conductor.trim()]; } });
       exPoblarFiltros_();
       exRender();
       exalTrasCargar_();
@@ -2617,6 +2510,45 @@ function exFiltrados_() {
     }
     return true;
   }).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+}
+
+// Une las variantes de un mismo conductor: «Hugo Villagran» y «Hugo Andrés
+// Villagran Soto» son la misma persona si todas las palabras del nombre corto
+// (al menos dos) están en el largo; no importan tildes, mayúsculas ni el orden.
+// Si el nombre corto calza con dos personas distintas no se une, porque podrían
+// ser dos conductores. Recibe todos los nombres (con repeticiones) y devuelve
+// { nombre tal como viene: nombre más completo }. Misma lógica que
+// infUnificarNombres_ en InformeExcesos.js (informe por correo).
+function exUnificarNombres_(nombres) {
+  const palabras = s => normalizeStr_(s).replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
+  const grupos = {};
+  nombres.forEach(function(n) {
+    n = String(n || '').trim();
+    if (infSinCond_(n)) return;
+    const p = palabras(n); if (!p.length) return;
+    const set = {}; p.forEach(w => { set[w] = 1; });
+    const k = Object.keys(set).sort().join(' ');
+    const g = grupos[k] || (grupos[k] = { set: set, n: Object.keys(set).length, variantes: {} });
+    g.variantes[n] = (g.variantes[n] || 0) + 1;
+  });
+  const lista = Object.values(grupos).sort((a, b) => b.n - a.n);
+  lista.forEach(function(g, i) {
+    g.raiz = g;
+    if (g.n < 2) return;
+    const raices = [];
+    for (let j = 0; j < i; j++) {
+      const o = lista[j];
+      if (Object.keys(g.set).every(w => o.set[w]) && raices.indexOf(o.raiz) < 0) raices.push(o.raiz);
+    }
+    if (raices.length === 1) g.raiz = raices[0];
+  });
+  const mapa = {};
+  lista.forEach(function(g) {
+    const v = g.raiz.variantes;
+    const nombre = Object.keys(v).sort((a, b) => v[b] - v[a] || b.length - a.length)[0];
+    Object.keys(g.variantes).forEach(n => { mapa[n] = nombre; });
+  });
+  return mapa;
 }
 
 function normalizeStr_(s) {
@@ -2732,7 +2664,6 @@ function exRender() {
   exRenderRanking_();
   exRenderDetalle_();
   if (exVista === 'mapa') exRenderMapaGrande_();
-  if (exSeccionActual === 'est') estRender();
   if (exSeccionActual === 'inf') infRender();
 }
 
@@ -2778,473 +2709,10 @@ function exRenderRanking_() {
     '</tbody></table></div>';
 }
 
-// ============================================================================
-// ESTADÍSTICAS DE EXCESOS — sección "Estadísticas" de la pestaña Excesos
-// ============================================================================
-// Usa los mismos datos que la bandeja (exData, de getExcesosVelocidad): no hay
-// llamada extra al backend. Tiene filtros propios (período, jefe, cliente, zona)
-// para no alterar los de la bandeja.
-let estGran = null;          // null = automática según el período
-let estGrupoK = 'jefe';
-const EST_COL = { val: '#0F6E56', des: '#9ca3af', pend: '#A32D2D' };
-const EST_ZONAS = ['Zona urbana', 'Otras vías', 'Carretera'];
+// Utilidades de fechas y nombres que usan la bandeja y el informe de excesos.
 const EST_DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-
 function estFecha_(iso) { return iso ? new Date(iso) : null; }          // 'YYYY-MM-DDTHH:mm:ss' → hora local
-function estFechaRev_(s) {                                                // 'dd/MM/yyyy HH:mm' → Date
-  const m = String(s || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);
-  return m ? new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0)) : null;
-}
-function estHorasRevision_(x) {
-  const a = estFecha_(x.fecha), b = estFechaRev_(x.fechaRevision);
-  if (!a || !b || isNaN(a) || isNaN(b)) return null;
-  const h = (b - a) / 3600000;
-  return h >= 0 ? h : null;
-}
-function estMediana_(xs) {
-  if (!xs.length) return null;
-  const s = xs.slice().sort((a, b) => a - b), m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-}
-function estFmtHoras_(h) {
-  if (h == null) return '—';
-  if (h < 1) return Math.round(h * 60) + ' min';
-  if (h < 48) return Math.round(h) + ' h';
-  return (h / 24).toFixed(1).replace('.', ',') + ' días';
-}
-function estPct_(a, b) { return b ? Math.round(a * 100 / b) + '%' : '—'; }
-function estZona_(x) { const t = x.tipo || ''; return EST_ZONAS.find(z => t.indexOf(z) === 0) || 'Sin zona'; }
 function estVacio_(v) { return !v || v === 'Sin asignación' ? 'Sin asignación' : v; }
-
-// Rango [desde, hasta) del período elegido y el período anterior equivalente.
-function estRango_(per) {
-  const ahora = new Date();
-  if (per === 'todo') return { desde: null, hasta: null, prevDesde: null, prevHasta: null };
-  if (per === 'mes') {
-    const desde = new Date(ahora.getFullYear(), ahora.getMonth(), 1);
-    const prevDesde = new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1);
-    const prevHasta = new Date(prevDesde.getTime() + (ahora - desde));   // mismo avance del mes anterior
-    return { desde: desde, hasta: null, prevDesde: prevDesde, prevHasta: prevHasta };
-  }
-  const ms = parseInt(per, 10) * 86400000;
-  return { desde: new Date(ahora - ms), hasta: null, prevDesde: new Date(ahora - 2 * ms), prevHasta: new Date(ahora - ms) };
-}
-function estEn_(x, desde, hasta) {
-  if (!desde && !hasta) return true;
-  const f = estFecha_(x.fecha);
-  if (!f || isNaN(f)) return false;
-  return (!desde || f >= desde) && (!hasta || f < hasta);
-}
-
-function estGranularidad(g) { estGran = g; estRender(); }
-let estVer = 'todos';        // 'todos' | 'val' (solo validados) en el gráfico de evolución
-function estVerEvolucion(v) { estVer = v; estRender(); }
-function estAgrupar(k) { estGrupoK = k; estRender(); }
-let estPest = 'tend';        // pestaña visible: tend | resp | rev | donde
-function estPestana(p) { estPest = p; estRender(); }
-
-// El único filtro es el período: el desglose por jefe, cliente, móvil y zona
-// está en las pestañas. Se dibuja solo la pestaña visible (así el gráfico toma
-// el ancho real del panel).
-function estRender() {
-  if (!exData) return;
-  document.querySelectorAll('.est-tabs button').forEach(b => b.classList.toggle('active', b.dataset.p === estPest));
-  document.querySelectorAll('.est-pest').forEach(d => { d.style.display = d.dataset.p === estPest ? '' : 'none'; });
-  const per = document.getElementById('estFiltPeriodo').value;
-  const base = exData.excesos;
-  const r = estRango_(per);
-  const enPer = base.filter(x => estEn_(x, r.desde, r.hasta));
-  const prev = r.prevDesde ? base.filter(x => estEn_(x, r.prevDesde, r.prevHasta)) : null;
-
-  estRenderKpis_(enPer, prev, base);
-  if (estPest === 'tend') estRenderEvolucion_(enPer, per, r);
-  if (estPest === 'resp') { estRenderGrupo_(enPer); estRenderConductores_(enPer, base); }
-  if (estPest === 'rev') { estRenderAging_(base); estRenderMotivos_(enPer); estRenderRevisores_(enPer); estRenderCalidad_(enPer); }
-  if (estPest !== 'donde') return;
-  estRenderGravedad_(enPer);
-  estRenderHeat_(enPer);
-  estRenderLugares_(enPer);
-}
-
-function estRenderKpis_(xs, prev, base) {
-  const set = (id, v) => { document.getElementById(id).textContent = v; };
-  set('estKpiTotal', xs.length);
-  if (prev && prev.length) {
-    const d = Math.round((xs.length - prev.length) * 100 / prev.length);
-    document.getElementById('estKpiTotalSub').innerHTML = '<span class="' + (d > 0 ? 'est-up' : d < 0 ? 'est-down' : 'est-eq') + '">' +
-      (d > 0 ? '▲ +' : d < 0 ? '▼ ' : '= ') + d + '%</span> vs. período anterior (' + prev.length + ')';
-  } else set('estKpiTotalSub', prev ? 'sin excesos en el período anterior' : 'todo el historial');
-
-  const val = xs.filter(x => x.decision === 'Validado'), des = xs.filter(x => x.decision === 'Desestimado');
-  set('estKpiVal', val.length);
-  set('estKpiValSub', estPct_(val.length, val.length + des.length) + ' de los decididos · ' + des.length + ' desestimados');
-
-  const pend = xs.filter(exEsPendiente_);
-  set('estKpiPend', pend.length);
-  const pendTodos = base.filter(exEsPendiente_).map(x => estFecha_(x.fecha)).filter(f => f && !isNaN(f));
-  const masViejo = pendTodos.length ? Math.min.apply(null, pendTodos.map(f => f.getTime())) : null;
-  set('estKpiPendSub', masViejo ? 'el más antiguo espera ' + estFmtHoras_((Date.now() - masViejo) / 3600000) : 'nada pendiente');
-
-  const horas = xs.filter(x => !exEsPendiente_(x)).map(estHorasRevision_).filter(h => h != null);
-  set('estKpiTiempo', estFmtHoras_(estMediana_(horas)));
-  set('estKpiTiempoSub', horas.length ? 'mediana desde el exceso · ' + horas.length + ' decididos' : 'sin fechas de revisión');
-
-  const excs = val.map(x => x.exc).filter(v => v != null);
-  set('estKpiProm', excs.length ? '+' + Math.round(excs.reduce((a, b) => a + b, 0) / excs.length) + ' km/h' : '—');
-  set('estKpiPromSub', excs.length ? 'validados · máximo +' + Math.max.apply(null, excs) + ' km/h' : 'sin validados');
-
-  const porCond = {};
-  val.forEach(x => { const k = x.conductor || ''; if (k) porCond[k] = (porCond[k] || 0) + 1; });
-  set('estKpiReinc', Object.values(porCond).filter(n => n >= 3).length);
-}
-
-// Clave del período (día, semana que empieza el lunes, o mes) de una fecha local.
-function estClave_(d, g) {
-  const p = n => String(n).padStart(2, '0');
-  if (g === 'mes') return d.getFullYear() + '-' + p(d.getMonth() + 1);
-  if (g === 'sem') { const l = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7); return l.getFullYear() + '-' + p(l.getMonth() + 1) + '-' + p(l.getDate()); }
-  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
-}
-function estEtiqueta_(k, g) {
-  if (g === 'mes') return mesesShort[parseInt(k.slice(5, 7), 10) - 1] + ' ' + k.slice(2, 4);
-  return k.slice(8, 10) + '/' + k.slice(5, 7);
-}
-
-function estRenderEvolucion_(xs, per, r) {
-  const fechas = xs.map(x => estFecha_(x.fecha)).filter(f => f && !isNaN(f));
-  const dias = r.desde ? (Date.now() - r.desde) / 86400000 : (fechas.length ? (Date.now() - Math.min.apply(null, fechas.map(f => f.getTime()))) / 86400000 : 30);
-  const g = estGran || (dias <= 31 ? 'dia' : dias <= 200 ? 'sem' : 'mes');
-  document.querySelectorAll('.est-gran button').forEach(b => b.classList.toggle('active', b.dataset.g === g));
-  document.getElementById('estEvoSub').textContent = '· por ' + (g === 'dia' ? 'día' : g === 'sem' ? 'semana (desde el lunes)' : 'mes');
-  const cont = document.getElementById('estEvo');
-  if (!fechas.length) { cont.innerHTML = '<div class="empty-msg" style="padding:30px;text-align:center;color:var(--text-3)">No hay excesos en este período.</div>'; document.getElementById('estEvoLeyenda').innerHTML = ''; document.getElementById('estPct').innerHTML = ''; document.getElementById('estPctLeyenda').innerHTML = ''; return; }
-
-  // Períodos continuos, también los que no tienen excesos.
-  const inicio = r.desde || new Date(Math.min.apply(null, fechas.map(f => f.getTime())));
-  const claves = [], visto = {};
-  for (let d = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate()); d <= new Date(); d.setDate(d.getDate() + 1)) {
-    const k = estClave_(d, g);
-    if (!visto[k]) { visto[k] = true; claves.push(k); }
-  }
-  const datos = {};
-  claves.forEach(k => { datos[k] = { val: 0, des: 0, pend: 0 }; });
-  xs.forEach(function(x) {
-    const f = estFecha_(x.fecha); if (!f || isNaN(f)) return;
-    const b = datos[estClave_(f, g)]; if (!b) return;
-    if (x.decision === 'Validado') b.val++; else if (x.decision === 'Desestimado') b.des++; else b.pend++;
-  });
-
-  // Vista: todos los estados apilados, o solo los validados (los excesos reales).
-  const soloVal = estVer === 'val';
-  document.querySelectorAll('.est-ver button').forEach(b => b.classList.toggle('active', b.dataset.v === estVer));
-  const totalDe = b => soloVal ? b.val : b.val + b.des + b.pend;
-  const sum = s => claves.reduce((a, k) => a + datos[k][s], 0);
-  const nVal = sum('val'), nDes = sum('des'), nPend = sum('pend');
-  const unidad = g === 'dia' ? 'día' : g === 'sem' ? 'semana' : 'mes';
-  const prom = (soloVal ? nVal : nVal + nDes + nPend) / claves.length;
-  document.getElementById('estEvoLeyenda').innerHTML = (soloVal
-    ? '<span><i style="background:' + EST_COL.val + '"></i>Validados: <b>' + nVal + '</b></span>'
-    : '<span><i style="background:' + EST_COL.val + '"></i>Validados: <b>' + nVal + '</b></span>' +
-      '<span><i style="background:' + EST_COL.des + '"></i>Desestimados: <b>' + nDes + '</b></span>' +
-      '<span><i style="background:' + EST_COL.pend + '"></i>Por revisar: <b>' + nPend + '</b></span>') +
-    '<span><i style="background:transparent;border-top:2px dashed var(--text-2);height:0;width:14px;border-radius:0"></i>Promedio: <b>' +
-    prom.toFixed(1).replace('.', ',').replace(',0', '') + '</b> por ' + unidad + '</span>';
-
-  const W = Math.max(320, cont.clientWidth || 900), H = 230, padL = 34, padR = 10, padT = 18, padB = 30;
-  const iw = W - padL - padR, ih = H - padT - padB;
-  // Eje Y con números redondos (1, 2, 5, 10, 20, 25, 50…).
-  const bruto = Math.max(1, ...claves.map(k => totalDe(datos[k])));
-  const pasos = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
-  const pasoY = pasos.find(p => p * 4 >= bruto) || Math.ceil(bruto / 4);
-  const max = pasoY * 4;
-  const paso = iw / claves.length, ancho = Math.max(2, Math.min(38, paso * 0.72));
-  const y = v => padT + ih - v / max * ih;
-  const cadaN = Math.ceil(claves.length / Math.max(4, Math.floor(iw / 55)));
-  let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:' + H + 'px;display:block">';
-  for (let t = 0; t <= 4; t++) {
-    const v = pasoY * t, yy = y(v).toFixed(1);
-    svg += '<line x1="' + padL + '" y1="' + yy + '" x2="' + (W - padR) + '" y2="' + yy + '" stroke="var(--border)"/>' +
-      '<text x="' + (padL - 6) + '" y="' + (+yy + 3) + '" font-size="10" text-anchor="end" fill="var(--text-3)">' + v + '</text>';
-  }
-  claves.forEach(function(k, i) {
-    const b = datos[k], x0 = padL + paso * i + (paso - ancho) / 2, tot = totalDe(b);
-    let acum = 0;
-    (soloVal ? [['val', b.val]] : [['val', b.val], ['des', b.des], ['pend', b.pend]]).forEach(function(s) {
-      if (!s[1]) return;
-      const y1 = y(acum + s[1]), y0 = y(acum);
-      svg += '<rect x="' + x0.toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + ancho.toFixed(1) + '" height="' + Math.max(0.5, y0 - y1).toFixed(1) + '" fill="' + EST_COL[s[0]] + '"/>';
-      acum += s[1];
-    });
-    // Zona invisible para el tooltip de toda la columna.
-    svg += '<rect x="' + (padL + paso * i).toFixed(1) + '" y="' + padT + '" width="' + paso.toFixed(1) + '" height="' + ih + '" fill="transparent"><title>' +
-      (g === 'sem' ? 'Semana del ' : '') + estEtiqueta_(k, g) + (g === 'dia' ? '/' + k.slice(0, 4) : '') + ': ' + (b.val + b.des + b.pend) + ' excesos\nValidados ' + b.val + ' · Desestimados ' + b.des + ' · Por revisar ' + b.pend + '</title></rect>';
-    if (tot && claves.length <= 40) svg += '<text x="' + (x0 + ancho / 2).toFixed(1) + '" y="' + (y(tot) - 4).toFixed(1) + '" font-size="10" text-anchor="middle" fill="var(--text-2)" pointer-events="none">' + tot + '</text>';
-    if (i % cadaN === 0) svg += '<text x="' + (padL + paso * i + paso / 2).toFixed(1) + '" y="' + (H - padB + 16) + '" font-size="10" text-anchor="middle" fill="var(--text-3)">' + estEtiqueta_(k, g) + '</text>';
-  });
-  // Línea de promedio por período.
-  const yp = y(prom).toFixed(1);
-  svg += '<line x1="' + padL + '" y1="' + yp + '" x2="' + (W - padR) + '" y2="' + yp + '" stroke="var(--text-2)" stroke-width="1.2" stroke-dasharray="5,4" pointer-events="none"/>';
-  cont.innerHTML = svg + '</svg>';
-  estRenderPct_(claves, datos, g);
-}
-
-// % validado por período (mismos períodos que el gráfico de barras). Los
-// pendientes no cuentan: % = validados ÷ (validados + desestimados). Un período
-// sin decididos corta la línea en vez de marcar 0 %.
-function estRenderPct_(claves, datos, g) {
-  const cont = document.getElementById('estPct');
-  const nV = claves.reduce((a, k) => a + datos[k].val, 0), nD = claves.reduce((a, k) => a + datos[k].des, 0);
-  if (!nV && !nD) {
-    cont.innerHTML = '<div class="empty-msg" style="padding:30px;text-align:center;color:var(--text-3)">Todavía no hay excesos decididos en este período.</div>';
-    document.getElementById('estPctLeyenda').innerHTML = '';
-    return;
-  }
-  const global = nV * 100 / (nV + nD);
-  const W = Math.max(320, cont.clientWidth || 900), H = 200, padL = 40, padR = 10, padT = 18, padB = 30;
-  const iw = W - padL - padR, ih = H - padT - padB;
-  const paso = iw / claves.length;
-  const x = i => padL + paso * i + paso / 2;
-  const y = p => padT + ih - p / 100 * ih;
-  const cadaN = Math.ceil(claves.length / Math.max(4, Math.floor(iw / 55)));
-  let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:' + H + 'px;display:block">';
-  [0, 25, 50, 75, 100].forEach(function(p) {
-    const yy = y(p).toFixed(1);
-    svg += '<line x1="' + padL + '" y1="' + yy + '" x2="' + (W - padR) + '" y2="' + yy + '" stroke="var(--border)"/>' +
-      '<text x="' + (padL - 6) + '" y="' + (+yy + 3) + '" font-size="10" text-anchor="end" fill="var(--text-3)">' + p + '%</text>';
-  });
-  // Promedio del período completo.
-  const yg = y(global).toFixed(1);
-  svg += '<line x1="' + padL + '" y1="' + yg + '" x2="' + (W - padR) + '" y2="' + yg + '" stroke="var(--text-2)" stroke-width="1.2" stroke-dasharray="5,4"/>';
-  // Línea, cortada donde no hay decididos.
-  const pts = claves.map(function(k) { const b = datos[k], n = b.val + b.des; return n ? { p: b.val * 100 / n, n: n, v: b.val } : null; });
-  let d = '', abierto = false;
-  pts.forEach(function(pt, i) {
-    if (!pt) { abierto = false; return; }
-    d += (abierto ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(pt.p).toFixed(1) + ' ';
-    abierto = true;
-  });
-  svg += '<path d="' + d + '" fill="none" stroke="' + EST_COL.val + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
-  pts.forEach(function(pt, i) {
-    const k = claves[i];
-    if (i % cadaN === 0) svg += '<text x="' + x(i).toFixed(1) + '" y="' + (H - padB + 16) + '" font-size="10" text-anchor="middle" fill="var(--text-3)">' + estEtiqueta_(k, g) + '</text>';
-    if (!pt) return;
-    const cx = x(i).toFixed(1), cy = y(pt.p).toFixed(1);
-    svg += '<circle cx="' + cx + '" cy="' + cy + '" r="' + (pt.n < 3 ? 2.5 : 3.5) + '" fill="' + (pt.n < 3 ? 'var(--surface)' : EST_COL.val) + '" stroke="' + EST_COL.val + '" stroke-width="1.5"/>';
-    if (claves.length <= 40) svg += '<text x="' + cx + '" y="' + (+cy - 8) + '" font-size="10" text-anchor="middle" fill="var(--text-2)">' + Math.round(pt.p) + '%</text>';
-    svg += '<rect x="' + (padL + paso * i).toFixed(1) + '" y="' + padT + '" width="' + paso.toFixed(1) + '" height="' + ih + '" fill="transparent"><title>' +
-      (g === 'sem' ? 'Semana del ' : '') + estEtiqueta_(k, g) + (g === 'dia' ? '/' + k.slice(0, 4) : '') + ': ' + Math.round(pt.p) + '% validado\n' +
-      pt.v + ' validados de ' + pt.n + ' decididos</title></rect>';
-  });
-  cont.innerHTML = svg + '</svg>';
-  document.getElementById('estPctLeyenda').innerHTML =
-    '<span><i style="background:' + EST_COL.val + ';height:3px;width:14px;border-radius:2px"></i>% validado por ' + (g === 'dia' ? 'día' : g === 'sem' ? 'semana' : 'mes') + '</span>' +
-    '<span><i style="background:transparent;border-top:2px dashed var(--text-2);height:0;width:14px;border-radius:0"></i>Promedio del período: <b>' + Math.round(global) + '%</b> (' + nV + ' de ' + (nV + nD) + ')</span>' +
-    '<span><i style="background:var(--surface);border:1.5px solid ' + EST_COL.val + ';border-radius:50%;width:8px;height:8px"></i>Punto hueco: menos de 3 decididos (poco representativo)</span>';
-}
-
-// Resumen por clave (jefe, cliente, móvil, conductor, revisor…).
-function estAgregar_(xs, claveFn) {
-  const por = {};
-  xs.forEach(function(x) {
-    const k = claveFn(x);
-    const r = por[k] || (por[k] = { k: k, n: 0, val: 0, des: 0, pend: 0, max: 0, sumExc: 0, nExc: 0, horas: [], pendViejo: null, ultimo: '', movil: '', patente: '', urb: 0 });
-    r.n++;
-    if (x.decision === 'Validado') {
-      r.val++;
-      if (x.exc != null) { r.sumExc += x.exc; r.nExc++; if (x.exc > r.max) r.max = x.exc; }
-      if (estZona_(x) === 'Zona urbana') r.urb++;
-    } else if (x.decision === 'Desestimado') r.des++;
-    else { r.pend++; if (x.fecha && (!r.pendViejo || x.fecha < r.pendViejo)) r.pendViejo = x.fecha; }
-    const h = exEsPendiente_(x) ? null : estHorasRevision_(x);
-    if (h != null) r.horas.push(h);
-    if ((x.fecha || '') > r.ultimo) { r.ultimo = x.fecha; r.movil = x.movil; r.patente = x.patente; }
-  });
-  return Object.values(por);
-}
-function estBarra_(r) {
-  return '<div class="est-barra" title="Validados ' + r.val + ' · Desestimados ' + r.des + ' · Por revisar ' + r.pend + '">' +
-    ['val', 'des', 'pend'].map(s => r[s] ? '<span style="width:' + (r[s] * 100 / r.n) + '%;background:' + EST_COL[s] + '"></span>' : '').join('') + '</div>';
-}
-function estVacioMsg_(t) { return '<div class="empty-msg" style="color:var(--text-3);font-size:13px;padding:10px 0">' + t + '</div>'; }
-
-function estRenderGrupo_(xs) {
-  const k = estGrupoK;
-  document.querySelectorAll('.est-grupo button').forEach(b => b.classList.toggle('active', b.dataset.k === k));
-  document.getElementById('estGrupoTit').textContent = k === 'jefe' ? 'Por jefe de operaciones' : k === 'cliente' ? 'Por cliente' : 'Por móvil';
-  const filas = estAgregar_(xs, x => k === 'movil' ? (x.movil || x.patente || 'Sin móvil') : estVacio_(x[k])).sort((a, b) => b.n - a.n || b.val - a.val);
-  const cont = document.getElementById('estGrupo');
-  if (!filas.length) { cont.innerHTML = estVacioMsg_('No hay excesos en este período.'); return; }
-  const nom = k === 'jefe' ? 'Jefe' : k === 'cliente' ? 'Cliente' : 'Móvil';
-  cont.innerHTML = '<div class="tabla-wrap" style="max-height:420px"><table class="ex-rank est-tabla"><thead><tr><th>' + nom + '</th>' + (k === 'movil' ? '<th>Patente</th>' : '') +
-    '<th class="num">Excesos</th><th class="num">Validados</th><th class="num">Desestim.</th><th class="num">Por revisar</th><th class="num">% validado</th><th style="width:130px">Validado / desestimado</th><th class="num">Mayor exceso</th><th class="num">Tiempo revisión</th><th class="num">Pendiente más antiguo</th></tr></thead><tbody>' +
-    filas.map(r => '<tr><td><b>' + exEsc(r.k) + '</b></td>' + (k === 'movil' ? '<td>' + exEsc(r.patente) + '</td>' : '') +
-      '<td class="num">' + r.n + '</td><td class="num">' + r.val + '</td><td class="num">' + r.des + '</td>' +
-      '<td class="num"' + (r.pend ? ' style="color:var(--danger-fg);font-weight:600"' : '') + '>' + r.pend + '</td>' +
-      '<td class="num">' + estPct_(r.val, r.val + r.des) + '</td><td>' + estBarra_(r) + '</td>' +
-      '<td class="num">' + (r.nExc ? '+' + r.max + ' km/h' : '—') + '</td>' +
-      '<td class="num">' + estFmtHoras_(estMediana_(r.horas)) + '</td>' +
-      '<td class="num">' + (r.pendViejo ? estFmtHoras_((Date.now() - estFecha_(r.pendViejo)) / 3600000) : '—') + '</td></tr>').join('') +
-    '</tbody></table></div>';
-}
-
-function estRenderConductores_(xs, base) {
-  // Tendencia: validados de los últimos 30 días frente a los 30 anteriores (sobre todo el historial filtrado).
-  const ahora = Date.now(), d30 = 30 * 86400000, tend = {};
-  base.forEach(function(x) {
-    if (x.decision !== 'Validado' || !x.conductor) return;
-    const f = estFecha_(x.fecha); if (!f || isNaN(f)) return;
-    const t = tend[x.conductor] || (tend[x.conductor] = { a: 0, b: 0 });
-    if (ahora - f <= d30) t.a++; else if (ahora - f <= 2 * d30) t.b++;
-  });
-  const filas = estAgregar_(xs, x => x.conductor || 'Sin conductor identificado')
-    .sort((a, b) => b.val - a.val || b.n - a.n || b.max - a.max).slice(0, 25);
-  const cont = document.getElementById('estCond');
-  if (!filas.length) { cont.innerHTML = estVacioMsg_('No hay excesos en este período.'); return; }
-  cont.innerHTML = '<div class="tabla-wrap" style="max-height:460px"><table class="ex-rank est-tabla"><thead><tr><th>#</th><th>Conductor</th><th>Último móvil</th><th class="num">Excesos</th><th class="num">Validados</th><th class="num">Desestim.</th><th class="num">Por revisar</th><th class="num">En zona urbana</th><th class="num">Promedio</th><th class="num">Mayor</th><th class="num">Tendencia</th><th>Último</th></tr></thead><tbody>' +
-    filas.map(function(r, i) {
-      const t = tend[r.k], dif = t ? t.a - t.b : 0;
-      const tTxt = !t ? '<span class="est-eq">—</span>' : '<span class="' + (dif > 0 ? 'est-up' : dif < 0 ? 'est-down' : 'est-eq') + '" title="' + t.a + ' validados en los últimos 30 días, ' + t.b + ' en los 30 anteriores">' +
-        (dif > 0 ? '▲ ' : dif < 0 ? '▼ ' : '= ') + t.b + ' → ' + t.a + '</span>';
-      return '<tr><td>' + (i + 1) + '</td><td><b>' + exEsc(r.k) + '</b>' + (r.val >= 3 && r.k !== 'Sin conductor identificado' ? ' <span class="badge badge-pend" title="3 o más excesos validados en el período">Reincidente</span>' : '') + '</td>' +
-        '<td>' + exEsc(r.movil) + '</td><td class="num">' + r.n + '</td><td class="num"><b>' + r.val + '</b></td><td class="num">' + r.des + '</td><td class="num">' + r.pend + '</td>' +
-        '<td class="num">' + r.urb + '</td><td class="num">' + (r.nExc ? '+' + Math.round(r.sumExc / r.nExc) + ' km/h' : '—') + '</td>' +
-        '<td class="num" style="color:var(--danger-fg);font-weight:600">' + (r.nExc ? '+' + r.max + ' km/h' : '—') + '</td><td class="num">' + tTxt + '</td><td>' + exEsc(exFechaLarga_(r.ultimo)) + '</td></tr>';
-    }).join('') + '</tbody></table></div>';
-}
-
-// Barras horizontales: filas [{lbl, n, color?, extra?, title?}]
-function estHBars_(filas, total) {
-  const max = Math.max(1, ...filas.map(f => f.n));
-  return filas.map(f => '<div class="est-hbar"' + (f.title ? ' title="' + exEsc(f.title) + '"' : '') + '><span class="lbl">' + exEsc(f.lbl) + '</span>' +
-    '<div class="est-barra" style="height:12px"><span style="width:' + (f.n * 100 / max) + '%;background:' + (f.color || 'var(--info-fg)') + '"></span></div>' +
-    '<span class="val">' + f.n + (total ? '<small style="color:var(--text-3);font-weight:400;display:block;font-size:10px">' + estPct_(f.n, total) + '</small>' : '') + '</span></div>').join('');
-}
-
-function estRenderAging_(base) {
-  const pend = base.filter(exEsPendiente_);
-  const cont = document.getElementById('estAging');
-  if (!pend.length) { cont.innerHTML = estVacioMsg_('No hay excesos por revisar.'); return; }
-  const tramos = [['Menos de 24 h', 24, '#0F6E56'], ['1 a 3 días', 72, '#854F0B'], ['3 a 7 días', 168, '#E8521A'], ['7 a 30 días', 720, '#A32D2D'], ['Más de 30 días', Infinity, '#6b1414']];
-  const cnt = tramos.map(() => 0);
-  pend.forEach(function(x) {
-    const f = estFecha_(x.fecha); const h = f && !isNaN(f) ? (Date.now() - f) / 3600000 : Infinity;
-    const i = tramos.findIndex(t => h < t[1]);
-    cnt[i < 0 ? tramos.length - 1 : i]++;
-  });
-  cont.innerHTML = estHBars_(tramos.map((t, i) => ({ lbl: t[0], n: cnt[i], color: t[2] })), pend.length) +
-    '<div style="font-size:12px;color:var(--text-3);margin-top:6px">' + pend.length + ' por revisar en total, sin importar el período.</div>';
-}
-
-function estRenderMotivos_(xs) {
-  const des = xs.filter(x => x.decision === 'Desestimado');
-  const cont = document.getElementById('estMotivos');
-  if (!des.length) { cont.innerHTML = estVacioMsg_('No hay excesos desestimados en este período.'); return; }
-  const por = {};
-  des.forEach(function(x) {
-    const m = (x.motivo || '').trim();
-    const k = m ? (m.length > 70 ? m.slice(0, 70) + '…' : m) : 'Sin motivo registrado';
-    const nk = normalizeStr_(k);
-    (por[nk] || (por[nk] = { lbl: k, n: 0 })).n++;
-  });
-  const filas = Object.values(por).sort((a, b) => b.n - a.n);
-  const top = filas.slice(0, 8);
-  const resto = filas.slice(8).reduce((a, f) => a + f.n, 0);
-  if (resto) top.push({ lbl: 'Otros (' + (filas.length - 8) + ' motivos)', n: resto, color: 'var(--text-3)' });
-  cont.innerHTML = estHBars_(top.map(f => ({ lbl: f.lbl, n: f.n, color: f.color || '#6b7280', title: f.lbl })), des.length);
-}
-
-function estRenderRevisores_(xs) {
-  const dec = xs.filter(x => !exEsPendiente_(x) && x.revisadoPor);
-  const cont = document.getElementById('estRevisores');
-  if (!dec.length) { cont.innerHTML = estVacioMsg_('No hay decisiones registradas en este período.'); return; }
-  const filas = estAgregar_(dec, x => x.revisadoPor).sort((a, b) => b.n - a.n);
-  const sinRev = xs.filter(x => !exEsPendiente_(x) && !x.revisadoPor).length;
-  cont.innerHTML = '<div class="tabla-wrap" style="max-height:340px"><table class="ex-rank est-tabla"><thead><tr><th>Revisor</th><th class="num">Decisiones</th><th class="num">Validados</th><th class="num">Desestimados</th><th class="num">% desestimado</th><th style="width:130px">Validado / desestimado</th><th class="num">Tiempo de revisión</th><th>Última</th></tr></thead><tbody>' +
-    filas.map(r => '<tr><td><b>' + exEsc(r.k) + '</b></td><td class="num">' + r.n + '</td><td class="num">' + r.val + '</td><td class="num">' + r.des + '</td>' +
-      '<td class="num">' + estPct_(r.des, r.n) + '</td><td>' + estBarra_(r) + '</td><td class="num">' + estFmtHoras_(estMediana_(r.horas)) + '</td><td>' + exEsc(exFechaLarga_(r.ultimo)) + '</td></tr>').join('') +
-    '</tbody></table></div>' +
-    (sinRev ? '<div style="font-size:12px;color:var(--text-3);margin-top:6px">' + sinRev + ' decididos sin «Revisado por» (marcados directo en la hoja).</div>' : '');
-}
-
-function estRenderGravedad_(xs) {
-  const val = xs.filter(x => x.decision === 'Validado' && x.exc != null);
-  const cont = document.getElementById('estGravedad');
-  if (!val.length) { cont.innerHTML = estVacioMsg_('No hay excesos validados en este período.'); return; }
-  const rangos = [['1 a 5 km/h', 5], ['6 a 10 km/h', 10], ['11 a 20 km/h', 20], ['21 a 30 km/h', 30], ['Más de 30 km/h', Infinity]];
-  const zonas = EST_ZONAS.concat(val.some(x => estZona_(x) === 'Sin zona') ? ['Sin zona'] : []);
-  const m = rangos.map(() => zonas.map(() => 0));
-  val.forEach(x => { m[rangos.findIndex(r => x.exc <= r[1])][zonas.indexOf(estZona_(x))]++; });
-  const max = Math.max(1, ...m.map(f => Math.max(...f)));
-  const celda = n => '<td class="num" style="background:' + (n ? 'rgba(163,45,45,' + (0.12 + 0.6 * n / max).toFixed(2) + ')' : 'transparent') + ';' + (n / max > 0.55 ? 'color:#fff;' : '') + 'border-radius:4px">' + (n || '') + '</td>';
-  cont.innerHTML = '<table class="ex-rank est-tabla"><thead><tr><th>Sobre el límite</th>' + zonas.map(z => '<th class="num">' + exEsc(z) + '</th>').join('') + '<th class="num">Total</th></tr></thead><tbody>' +
-    rangos.map((r, i) => '<tr><td>' + r[0] + '</td>' + m[i].map(celda).join('') + '<td class="num"><b>' + m[i].reduce((a, b) => a + b, 0) + '</b> <small style="color:var(--text-3)">' + estPct_(m[i].reduce((a, b) => a + b, 0), val.length) + '</small></td></tr>').join('') +
-    '</tbody></table>';
-}
-
-function estRenderCalidad_(xs) {
-  // 1) Límite de Orvis distinto al de la señalética verificada.
-  const conSenal = xs.filter(x => x.limSenal != null && x.lim != null);
-  const difSenal = conSenal.filter(x => x.limSenal !== x.lim).length;
-  // 2) Coincidencia con el tipo de vía de OSM.
-  const conOsm = xs.filter(x => /^(si|sí|no)/i.test(x.coincide || ''));
-  const okOsm = conOsm.filter(x => /^(si|sí)/i.test(x.coincide)).length;
-  // 3) Sugerencia IA vs decisión final.
-  const iaDec = xs.filter(x => !exEsPendiente_(x) && x.iaVeredicto).map(function(x) {
-    const v = normalizeStr_(x.iaVeredicto);
-    const sug = v.indexOf('desestim') >= 0 ? 'Desestimado' : v.indexOf('valid') >= 0 ? 'Validado' : '';
-    return sug ? sug === x.decision : null;
-  }).filter(v => v !== null);
-  const iaOk = iaDec.filter(Boolean).length;
-  // 4) Excesos sin conductor o sin móvil asignado.
-  const sinCond = xs.filter(x => !x.conductor).length;
-  const sinMovil = xs.filter(x => estVacio_(x.jefe) === 'Sin asignación' && !x.movil).length;
-  const tarjeta = (val, txt, det) => '<div title="' + exEsc(det) + '"><b>' + val + '</b><small>' + txt + '</small></div>';
-  document.getElementById('estCalidad').innerHTML = '<div class="est-cal">' +
-    tarjeta(conSenal.length ? estPct_(difSenal, conSenal.length) : '—', 'Límite Orvis distinto a la señalética verificada', difSenal + ' de ' + conSenal.length + ' excesos con señalética verificada') +
-    tarjeta(conOsm.length ? estPct_(okOsm, conOsm.length) : '—', 'Coincide con el tipo de vía de OSM', okOsm + ' de ' + conOsm.length + ' con dato de OSM') +
-    tarjeta(iaDec.length ? estPct_(iaOk, iaDec.length) : '—', 'La sugerencia de IA acertó la decisión final', iaOk + ' de ' + iaDec.length + ' decididos con sugerencia de IA') +
-    tarjeta(xs.length ? estPct_(sinCond, xs.length) : '—', 'Sin conductor identificado' + (sinMovil ? ' · ' + sinMovil + ' sin móvil asignado' : ''), sinCond + ' de ' + xs.length + ' excesos') +
-    '</div>';
-}
-
-function estRenderHeat_(xs) {
-  const cont = document.getElementById('estHeat');
-  const m = EST_DIAS.map(() => new Array(24).fill(0));
-  let n = 0;
-  xs.forEach(function(x) {
-    const f = estFecha_(x.fecha); if (!f || isNaN(f)) return;
-    m[(f.getDay() + 6) % 7][f.getHours()]++; n++;
-  });
-  if (!n) { cont.innerHTML = estVacioMsg_('No hay excesos en este período.'); return; }
-  const max = Math.max(1, ...m.map(f => Math.max(...f)));
-  let html = '<div style="overflow-x:auto"><table class="est-heat" style="min-width:620px"><thead><tr><th class="dia"></th>';
-  for (let h = 0; h < 24; h++) html += '<th>' + h + '</th>';
-  html += '<th style="width:40px">Total</th></tr></thead><tbody>';
-  m.forEach(function(fila, d) {
-    html += '<tr><th class="dia">' + EST_DIAS[d] + '</th>' + fila.map(function(v, h) {
-      const a = v / max;
-      return '<td style="background:' + (v ? 'rgba(232,82,26,' + (0.12 + 0.88 * a).toFixed(2) + ')' : 'var(--surface-2)') + ';color:' + (a > 0.5 ? '#fff' : 'var(--text-2)') + '" title="' + EST_DIAS[d] + ' ' + h + ':00–' + h + ':59 · ' + v + ' excesos">' + (v || '') + '</td>';
-    }).join('') + '<td style="color:var(--text-2);font-weight:600">' + fila.reduce((a, b) => a + b, 0) + '</td></tr>';
-  });
-  cont.innerHTML = html + '</tbody></table></div>';
-}
-
-function estRenderLugares_(xs) {
-  const val = xs.filter(x => x.decision === 'Validado');
-  const cont = document.getElementById('estLugares');
-  if (!val.length) { cont.innerHTML = estVacioMsg_('No hay excesos validados en este período.'); return; }
-  const por = {};
-  val.forEach(function(x) {
-    const lbl = (x.nombreViaOsm || x.ubic || 'Sin ubicación').trim();
-    const k = normalizeStr_(lbl);
-    const r = por[k] || (por[k] = { lbl: lbl, n: 0, max: 0, conds: {} });
-    r.n++; if ((x.exc || 0) > r.max) r.max = x.exc;
-    if (x.conductor) r.conds[x.conductor] = 1;
-  });
-  const filas = Object.values(por).sort((a, b) => b.n - a.n || b.max - a.max).slice(0, 10);
-  cont.innerHTML = estHBars_(filas.map(f => ({ lbl: f.lbl, n: f.n, color: '#A32D2D',
-    title: f.lbl + ' · ' + f.n + ' validados · mayor +' + f.max + ' km/h · ' + Object.keys(f.conds).length + ' conductores distintos' })), val.length);
-}
 
 // ============================================================================
 // INFORME DE EXCESOS — sección "Informe" de la pestaña Excesos
@@ -4214,7 +3682,7 @@ document.addEventListener('keydown', function(ev) {
   if (!tab || !tab.classList.contains('active') || !exData) return;
   const tag = (ev.target.tagName || '').toLowerCase();
   if (tag === 'input' || tag === 'select' || tag === 'textarea' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-  // Los atajos son de la bandeja: en Estadísticas, Informe o MLP no deben decidir nada.
+  // Los atajos son de la bandeja: en Informe o MLP no deben decidir nada.
   if (exSeccionActual !== 'general') return;
   const k = ev.key.toLowerCase();
   if (k >= '1' && k <= String(exMedidas_().length) && k.length === 1 && document.querySelector('#exDetalle .ex-medida')) { ev.preventDefault(); exElegirMedida(+k - 1); return; }
