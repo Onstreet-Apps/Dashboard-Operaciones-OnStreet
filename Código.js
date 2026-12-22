@@ -139,7 +139,9 @@ function doGet(e) {
       const tCarga = Date.now();
       const flotaInfo = safeRead(function() { return getCached('flota', readFlota, CACHE_DURATION_SECONDS); }, { flota: [], jefePorMovil: {}, jefePorNombre: {}, kams: [] });
       const tMonday = Date.now();
-      const mondayBundle = safeRead(function() { return readMondayParallelBundle_(); }, { mondaySupervisiones: {}, mondayPlanes: { planes: [], colEstadoId: null } });
+      // refrescarMonday=1 lo manda solo el botón "Actualizar ahora": consulta Monday en vivo.
+      const forzarMonday = String(params.refrescarMonday || '') === '1';
+      const mondayBundle = safeRead(function() { return readMondayParallelBundle_(forzarMonday); },{ mondaySupervisiones: {}, mondayPlanes: { planes: [], colEstadoId: null } });
       console.log('[carga] monday: ' + (Date.now() - tMonday) + ' ms');
 
       result = {
@@ -436,7 +438,8 @@ function getDashboardData(params) {
     try { return fn(); } catch (e) { return (fallback !== undefined) ? fallback : { error: e.toString() }; }
   }
   const flotaInfo = safeRead(function() { return getCached('flota', readFlota, CACHE_DURATION_SECONDS); }, { flota: [], jefePorMovil: {}, jefePorNombre: {}, kams: [] });
-  const mondayBundle = safeRead(function() { return readMondayParallelBundle_(); }, { mondaySupervisiones: {}, mondayPlanes: { planes: [], colEstadoId: null } });
+  const forzarMonday = String((params && params.refrescarMonday) || '') === '1';
+  const mondayBundle = safeRead(function() { return readMondayParallelBundle_(forzarMonday); }, { mondaySupervisiones: {}, mondayPlanes: { planes: [], colEstadoId: null } });
   return {
     unificador:   safeRead(function() { return getCached('unificador_'   + fechaSuffix, function() { return readUnificador(flotaInfo, fechaParam); },   CACHE_DURATION_SECONDS); }, null),
     gps:          safeRead(function() { return getCached('gps',                          function() { return readGPS(flotaInfo); },                      CACHE_GPS_SECONDS); },     null),
@@ -1740,6 +1743,16 @@ function readMondayParallelBundle_(forzarRefresco) {
         try { cache.put(MONDAY_INTEGRAL_CACHE_KEY_, JSON.stringify(integral), MONDAY_SUP_CACHE_SEC_); } catch(e) {}
       }
     }
+  }
+
+  // Refresco forzado ("Actualizar ahora" o el trigger) y Monday falló en algún
+  // tablero: mejor mostrar lo último que había en caché que dejarlo vacío.
+  if (forzarRefresco) {
+    var desdeCache_ = function(key) { try { var c = cache.get(key); return c ? JSON.parse(c) : null; } catch(e) { return null; } }
+    if (consolidadoByMovil === null) consolidadoByMovil = desdeCache_(MONDAY_CONSOL_CACHE_KEY_);
+    if (checklists === null)         checklists         = desdeCache_(MONDAY_PLANES_CACHE_KEY_);
+    if (rapida === null)             rapida             = desdeCache_(MONDAY_RAPIDA_CACHE_KEY_);
+    if (integral === null)           integral           = desdeCache_(MONDAY_INTEGRAL_CACHE_KEY_);
   }
 
   consolidadoByMovil = consolidadoByMovil || {};
