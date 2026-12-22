@@ -1035,7 +1035,7 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
       <div class="status">
         <div class="status-dot loading" id="statusDot"></div>
         <span id="statusText">Cargando...</span>
-        <button class="btn-refresh" onclick="loadData()">Actualizar ahora</button>
+        <button class="btn-refresh" onclick="loadData(true)">Actualizar ahora</button>
         <button class="btn-theme" id="btnTheme" onclick="toggleTheme()" title="Cambiar tema">🌙</button>
         <button class="btn-logout" onclick="doLogout()">Cerrar sesión</button>
       </div>
@@ -2091,7 +2091,10 @@ function applyKamFilter(arr){
   });
 }
 
-function loadData(){
+// refrescarMonday = true solo desde el botón "Actualizar ahora": pide al
+// backend que vuelva a consultar Monday en vivo (ignora la caché de 40 min).
+// El auto-refresh y la carga inicial siguen usando la caché.
+function loadData(refrescarMonday){
   // Traba contra clics repetidos en "Actualizar ahora" mientras ya hay una
   // carga en curso: cada doGet tarda 15-25s solo, y Apps Script encola las
   // ejecuciones concurrentes del mismo proyecto — un segundo clic no la
@@ -2102,6 +2105,7 @@ function loadData(){
   setStatus('loading','Cargando datos...');
   var p={token:sessionToken||null};
   if(fechaGlobal) p.fecha=fechaGlobal;
+  if(refrescarMonday===true) p.refrescarMonday='1';
 
   function onAuthError(){sessionToken=null;localStorage.removeItem('os_token');showAuthScreen('login');}
 
