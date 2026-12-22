@@ -5815,17 +5815,17 @@ function excesosRecientes_() {
 }
 
 // ── Cola de alertas MLP en tiempo real ──
-// En Minera Los Pelambres se circula 10 km/h bajo el límite de la geocerca
-// (zona 50 → máximo 40) y no se admite ningún exceso: ver mlpMaxOperacion_.
+// En Minera Los Pelambres el máximo es el límite de la geocerca (zona 30 → 30)
+// y no se admite ningún exceso sobre él: ver mlpMaxOperacion_.
 // Las alertas MLP no esperan a la hoja "Excesos de velocidad": se agregan a
 // esta cola (CacheService, sin leer la planilla) en el mismo momento en que
 // llegan al doPost:
 //   · alerta de Orvis por geocerca (recibirAlertaOrvisMLP_), y
 //   · posición GPS AVL (recibirPosicionesGPS_ → exalMlpEvaluarPuntos_), medida
 //     contra la geocerca más restrictiva que la contiene:
-//       - PRE-ALERTA: desde MLP_PREALERTA_KMH bajo el máximo (zona 50 → 37 a 40),
+//       - PRE-ALERTA: desde MLP_PREALERTA_KMH bajo el máximo (zona 50 → 47 a 50),
 //         para avisar antes de que se pase;
-//       - EXCESO: sobre el máximo (zona 50 → más de 40). Puntos seguidos
+//       - EXCESO: sobre el máximo (zona 50 → más de 50). Puntos seguidos
 //         (≤ MLP_CORTE_EVENTO_SEG) = un solo evento, con un ID propio.
 const EXAL_MLP_COLA_KEY = 'exal_mlp_cola_v1';
 const EXAL_MLP_ESTADO_KEY = 'exal_mlp_estado_v1';
@@ -6454,8 +6454,10 @@ const MLP_RECORRIDO_TAB = 'Recorrido MLP';
 const MLP_GEOCERCAS_ENC = ['Nombre', 'Zona', 'Sector', 'Límite km/h', 'Tipo', 'Ancho tramo (m)', 'Coordenadas', 'Activa'];
 const MLP_RECORRIDO_ENC = ['Fecha y hora', 'Patente', 'Conductor', 'Latitud', 'Longitud', 'Velocidad km/h'];
 const MLP_TOLERANCIA_KMH = 0;        // km/h sobre el máximo de operación antes de contar exceso
-const MLP_MARGEN_OPERACION_KMH = 10; // en MLP se circula 10 km/h bajo el límite: zona 50 → máximo 40
-const MLP_PREALERTA_KMH = 3;         // pre-alerta del dashboard desde 3 km/h bajo el máximo (zona 50 → 37)
+// Margen bajo el límite de la geocerca. Hasta el 22-12-2026 era 10 (zona 30 → máximo 20);
+// desde entonces, por decisión de operaciones, el exceso se cuenta sobre el límite mismo.
+const MLP_MARGEN_OPERACION_KMH = 0;
+const MLP_PREALERTA_KMH = 3;         // pre-alerta del dashboard desde 3 km/h bajo el máximo (zona 50 → 47)
 
 // Velocidad máxima de operación en una geocerca MLP: límite − MLP_MARGEN_OPERACION_KMH.
 function mlpMaxOperacion_(lim) {

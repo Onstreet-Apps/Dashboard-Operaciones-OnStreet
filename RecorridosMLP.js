@@ -7,8 +7,8 @@
 // «Geocercas MLP» del Unificador:
 //   · fuera   — el punto no está dentro de ninguna geocerca MLP
 //   · ok      — dentro de geocerca y bajo el máximo de operación − MLP_PREALERTA_KMH
-//   · cerca   — a MLP_PREALERTA_KMH km/h o menos del máximo (zona 50 → 37 a 40)
-//   · exceso  — sobre el máximo de operación (límite − 10, ver mlpMaxOperacion_)
+//   · cerca   — a MLP_PREALERTA_KMH km/h o menos del máximo (zona 50 → 47 a 50)
+//   · exceso  — sobre el máximo (el límite de la geocerca, ver mlpMaxOperacion_)
 // Si un punto cae en varias geocercas manda la de menor límite.
 // La pestaña «Recorrido MLP» no se usa: GPS Chile nunca empezó a enviar posiciones.
 //
@@ -42,7 +42,7 @@ function getRecorridosMLP(params) {
     if (pat) {
       const m = moviles.filter(function(x) { return x.patente === pat; })[0] ||
         { patente: pat, movil: '', conductor: '' };
-      const r = getCached('recmlp_' + fecha + '_' + pat, function() {
+      const r = getCached('recmlp2_' + fecha + '_' + pat, function() {
         return recMlpCalcular_(fecha, m, geocercas, sesion);
       }, ttl);
       return Object.assign({ fecha: fecha, esHoy: fecha === hoy, lastUpdated: new Date().toISOString() }, r);
@@ -52,7 +52,7 @@ function getRecorridosMLP(params) {
     // para cuando se abra el detalle de ese móvil).
     const flota = moviles.map(function(m) {
       try {
-        const r = getCached('recmlp_' + fecha + '_' + m.patente, function() {
+        const r = getCached('recmlp2_' + fecha + '_' + m.patente, function() {
           return recMlpCalcular_(fecha, m, geocercas, sesion);
         }, ttl);
         return Object.assign({}, m, { resumen: r.resumen, sinUnidad: !!r.sinUnidad });
