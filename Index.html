@@ -2219,7 +2219,7 @@ function switchTab(ev,name){
 // Los excesos MLP en tiempo real siguen llegando como alerta (pop-up) y a la bandeja de Excesos.
 let exSeccionActual = 'general';
 let recFlota = null, recDet = null, recCargando = 0, recModoAct = 'cumpl', recExcSel = -1;
-let recMapa = null, recCapaGeo = null, recCapaTrack = null, recCapaExc = null, recMarcaHover = null, recPedidoFlota = 0, recPedidoMovil = 0;
+let recMapa = null, recCapaGeo = null, recCapaTrack = null, recCapaPtos = null, recCapaExc = null, recMarcaHover = null, recPedidoFlota = 0, recPedidoMovil = 0;
 const REC_GAP_SEG = 300;
 const REC_COL = { ok: '#0aac23', cerca: '#fbb315', exceso: '#dc3c3d', fuera: '#8a8f98' };
 const REC_EST_TXT = { ok: 'Bajo el máximo', cerca: 'A 3 km/h o menos del máximo', exceso: 'Sobre el máximo', fuera: 'Fuera de geocercas MLP' };
@@ -2530,12 +2530,13 @@ function recDestruirMapa_() {
 function recRenderMapa_() {
   recDestruirMapa_();
   recMapa = L.map('recMapa', { minZoom: 6, maxZoom: 19, preferCanvas: true });
-  const gris = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri', maxZoom: 16 });
+  const gris = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri', maxNativeZoom: 16, maxZoom: 19 });
   const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri', maxZoom: 19 });
   gris.addTo(recMapa);
   L.control.layers({ 'Mapa claro': gris, 'Satélite': sat }, null, { position: 'topright' }).addTo(recMapa);
   recCapaGeo = L.layerGroup().addTo(recMapa);
   recCapaTrack = L.layerGroup().addTo(recMapa);
+  recCapaPtos = L.layerGroup().addTo(recMapa);
   recCapaExc = L.layerGroup().addTo(recMapa);
 
   (recDet.geocercas || []).forEach(function(g) {
@@ -2549,13 +2550,13 @@ function recRenderMapa_() {
   recDibujarTrack_();
   recLeyenda_();
   const pts = recDet.puntos.map(function(p) { return [p[1], p[2]]; });
-  recMapa.fitBounds(L.latLngBounds(pts), { padding: [24, 24] });
+  recMapa.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 16 });
   setTimeout(function() { if (recMapa) recMapa.invalidateSize(); }, 60);
 }
 
 function recDibujarTrack_() {
   if (!recMapa) return;
-  recCapaTrack.clearLayers(); recCapaExc.clearLayers();
+  recCapaTrack.clearLayers(); recCapaPtos.clearLayers(); recCapaExc.clearLayers();
   const pts = recDet.puntos, geo = recDet.geoPorId;
   const colorDe = function(p) { return recModoAct === 'vel' ? recColorVel_(p[3]) : REC_COL[recEstado_(p, geo)]; };
   // Tramos continuos (sin cortes de señal) → casing blanco + tramos del mismo color unidos.
@@ -2567,7 +2568,7 @@ function recDibujarTrack_() {
   });
   if (tramo.length > 1) tramos.push(tramo);
   tramos.forEach(function(t) {
-    L.polyline(t.map(function(p) { return [p[1], p[2]]; }), { color: '#fff', weight: 8, opacity: .9, interactive: false }).addTo(recCapaTrack);
+    L.polyline(t.map(function(p) { return [p[1], p[2]]; }), { color: '#fff', weight: 5, opacity: .8, interactive: false }).addTo(recCapaTrack);
   });
   tramos.forEach(function(t) {
     let run = [[t[0][1], t[0][2]]], col = colorDe(t[0]);
@@ -2575,10 +2576,17 @@ function recDibujarTrack_() {
       run.push([t[i][1], t[i][2]]);
       const c = colorDe(t[i]);
       if (c !== col || i === t.length - 1) {
-        L.polyline(run, { color: col, weight: 5, opacity: 1, lineCap: 'round', interactive: false }).addTo(recCapaTrack);
+        L.polyline(run, { color: col, weight: 3, opacity: .75, lineCap: 'round', interactive: false }).addTo(recCapaTrack);
         run = [[t[i][1], t[i][2]]]; col = c;
       }
     }
+  });
+  // Cada posición real que mandó el GPS: las líneas solo unen puntos (pueden cortar curvas).
+  pts.forEach(function(p) {
+    const est = recEstado_(p, geo), g = p[4] && geo[p[4]];
+    L.circleMarker([p[1], p[2]], { radius: est === 'exceso' ? 5 : 4, color: '#fff', weight: 1.5, fillColor: colorDe(p), fillOpacity: 1 })
+      .bindTooltip(recHoraT_(p[0]) + ' · ' + p[3] + ' km/h' + (g ? ' · máx. ' + g.maxOp + ' (' + exEsc(g.nombre) + ')' : ' · fuera de geocercas MLP'))
+      .addTo(recCapaPtos);
   });
   // Inicio y fin del día.
   const a = pts[0], z = pts[pts.length - 1];
@@ -2608,7 +2616,7 @@ function recLeyenda_() {
   } else {
     el.innerHTML = ['ok', 'cerca', 'exceso', 'fuera'].map(function(k) {
       return '<span><i style="background:' + REC_COL[k] + '"></i>' + REC_EST_TXT[k] + '</span>';
-    }).join('') + '<span style="margin-left:auto">● exceso · ◉ inicio / fin</span>';
+    }).join('') + '<span style="margin-left:auto">• posición GPS · ● exceso · ◉ inicio / fin</span>';
   }
 }
 
