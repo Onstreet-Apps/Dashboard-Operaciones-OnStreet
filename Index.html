@@ -2519,7 +2519,7 @@ function recRenderMovil_() {
     '<div class="rec-sec">' + h('Recorrido del día y mapa de calor') +
       '<div class="rec-mapa-wrap"><div id="recMapa" class="rec-mapa"></div><div class="mlp-leyenda" id="recLeyenda"></div></div>' +
       '<div class="rec-pie">Ruta coloreada por severidad (verde: bajo el límite · amarillo: leve hasta +10 km/h · naranjo: grave +11 a +20 · rojo: gravísima sobre +20; gris: fuera de las geocercas MLP, no se juzga). ' +
-      'El halo marca los puntos donde la velocidad llegó al 80 % del límite o más.</div></div>' +
+      'El halo marca los excesos. Acerca el mapa para ver cada posición GPS con su hora y velocidad.</div></div>' +
     '<div class="rec-sec">' + h('Viajes del día') + recViajesHtml_() + '</div>' +
     '<div class="rec-sec">' + h('Perfil de velocidad frente al límite') +
       '<div class="rec-perfil-ley"><span><i style="background:#3f4346"></i>Límite aplicado en cada punto</span><span><i style="background:#9bbfe6"></i>Velocidad registrada</span>' +
@@ -2708,34 +2708,43 @@ function recDibujarTrack_(mapa, capaTrack, capaPtos, capaExc, pts, principal) {
     tramo.push(p);
   });
   if (tramo.length > 1) tramos.push(tramo);
-  // Halo de calor: puntos al 80 % del límite o más.
+  // Halo solo donde hubo exceso, para que se vea de lejos.
   if (!principal || recModoAct === 'sev') pts.forEach(function(p) {
-    if (p[5] != null && p[3] >= 0.8 * p[5] && p[3] >= 10) {
-      const sev = recSevPunto_(p);
-      L.circleMarker([p[1], p[2]], { radius: principal ? 14 : 10, stroke: false, fillColor: sev === 'ok' ? '#f18a59' : REC_COL[sev], fillOpacity: sev === 'ok' ? .16 : .3, interactive: false }).addTo(capaTrack);
+    const sev = recSevPunto_(p);
+    if (sev === 'leve' || sev === 'grave' || sev === 'gravisima') {
+      L.circleMarker([p[1], p[2]], { radius: principal ? 11 : 8, stroke: false, fillColor: REC_COL[sev], fillOpacity: .22, interactive: false }).addTo(capaTrack);
     }
   });
+  // Fuera de geocercas: línea gris fina y punteada (no se juzga); dentro: línea de color con borde blanco.
+  const fueraDe = function(p) { return p[5] == null && !(principal && recModoAct === 'vel'); };
   tramos.forEach(function(t) {
-    L.polyline(t.map(function(p) { return [p[1], p[2]]; }), { color: '#fff', weight: principal ? 6 : 5, opacity: .85, interactive: false }).addTo(capaTrack);
-  });
-  tramos.forEach(function(t) {
-    let run = [[t[0][1], t[0][2]]], col = colorDe(t[0]);
+    let run = [[t[0][1], t[0][2]]], fuera = fueraDe(t[0]), col = colorDe(t[0]);
+    const cerrar = function() {
+      if (run.length < 2) return;
+      if (fuera) L.polyline(run, { color: '#8a9096', weight: principal ? 2.5 : 2, opacity: .85, dashArray: '2 6', lineCap: 'round', interactive: false }).addTo(capaTrack);
+      else {
+        L.polyline(run, { color: '#fff', weight: principal ? 8 : 6, opacity: .9, lineCap: 'round', interactive: false }).addTo(capaTrack);
+        L.polyline(run, { color: col, weight: principal ? 4.5 : 3.5, opacity: 1, lineCap: 'round', interactive: false }).addTo(capaTrack);
+      }
+    };
     for (let i = 1; i < t.length; i++) {
       run.push([t[i][1], t[i][2]]);
-      const c = colorDe(t[i]);
-      if (c !== col || i === t.length - 1) {
-        L.polyline(run, { color: col, weight: principal ? 3.5 : 3, opacity: .95, lineCap: 'round', interactive: false }).addTo(capaTrack);
-        run = [[t[i][1], t[i][2]]]; col = c;
-      }
+      const c = colorDe(t[i]), fu = fueraDe(t[i]);
+      if (c !== col || fu !== fuera || i === t.length - 1) { cerrar(); run = [[t[i][1], t[i][2]]]; col = c; fuera = fu; }
     }
   });
   if (principal && capaPtos) {
     const geo = recDet.geoPorId;
+    // Puntos GPS: solo al acercarse (zoom 14 o más), para no ensuciar la vista general.
+    const capaGps = L.layerGroup();
+    const verGps = function() { if (mapa.getZoom() >= 14) capaGps.addTo(capaPtos); else capaPtos.removeLayer(capaGps); };
+    if (mapa._recVerGps) mapa.off('zoomend', mapa._recVerGps);
+    mapa._recVerGps = verGps; mapa.on('zoomend', verGps); setTimeout(verGps, 0);
     pts.forEach(function(p) {
       const g = p[4] && geo[p[4]];
-      L.circleMarker([p[1], p[2]], { radius: 3, color: '#fff', weight: 1, fillColor: colorDe(p), fillOpacity: 1 })
+      L.circleMarker([p[1], p[2]], { radius: 3.5, color: '#fff', weight: 1, fillColor: colorDe(p), fillOpacity: 1 })
         .bindTooltip(recHoraT_(p[0], true) + ' · ' + p[3] + ' km/h' + (p[5] != null ? ' · límite ' + p[5] + ' (' + (g ? exEsc(g.nombre) : REC_FUENTE_TXT[p[6]] || '') + ')' : ' · fuera de geocercas MLP'))
-        .addTo(capaPtos);
+        .addTo(capaGps);
     });
     const a = pts[0], z = pts[pts.length - 1];
     L.circleMarker([a[1], a[2]], { radius: 7, color: '#fff', weight: 2, fillColor: '#1a1a1a', fillOpacity: 1 }).bindTooltip('Inicio · ' + recHoraT_(a[0])).addTo(capaPtos);
@@ -2759,7 +2768,7 @@ function recRenderMapa_() {
     const col = mlpColor_(g.lim);
     const capa = g.tipo === 'Tramo'
       ? L.polyline(g.pts, { color: col, weight: 10, opacity: .2 })
-      : L.polygon(g.pts, { color: col, weight: 1, opacity: .6, fillColor: col, fillOpacity: .08 });
+      : L.polygon(g.pts, { color: col, weight: 1.5, opacity: .7, fillColor: col, fillOpacity: .12 });
     capa.bindTooltip(exEsc(g.nombre + ' · límite ' + g.lim + ' km/h'), { sticky: true });
     capa.addTo(recCapaGeo);
   });
@@ -2814,8 +2823,10 @@ function recLeyenda_() {
     }).join('') + '<span style="margin-left:auto">● exceso</span>';
   } else {
     el.innerHTML = ['ok', 'leve', 'grave', 'gravisima', 'x'].map(function(k) {
-      return '<span><i style="background:' + REC_COL[k] + '"></i>' + REC_SEV_TXT[k] + '</span>';
-    }).join('') + '<span style="margin-left:auto">• posición GPS · ● exceso · ◉ inicio / fin</span>';
+      const sw = k === 'x' ? 'background:repeating-linear-gradient(90deg,#8a9096 0 2px,transparent 2px 6px);height:3px;align-self:center' : 'background:' + REC_COL[k];
+      return '<span><i style="' + sw + '"></i>' + REC_SEV_TXT[k] + (k === 'x' ? ' (no se juzga)' : '') + '</span>';
+    }).join('') + '<span><i style="background:transparent;border:1.5px solid #9D174D;opacity:.8"></i>Geocerca MLP</span>' +
+      '<span style="margin-left:auto">● exceso · ◉ inicio / fin · acerca para ver cada punto GPS</span>';
   }
 }
 
