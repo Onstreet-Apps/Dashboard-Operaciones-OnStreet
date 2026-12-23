@@ -2647,12 +2647,12 @@ function recExcesosHtml_() {
 }
 
 function recTiposHtml_() {
-  const ts = recDet.tipos || [];
+  const ts = (recDet.tipos || []).filter(function(t) { return t.fuente === 'g'; });
   return '<div class="tabla-wrap"><table class="rec-t"><thead><tr><th>Tramo</th><th class="n">Límite</th><th class="n">Lecturas</th><th class="n">Sobre el límite</th><th class="n">Máxima</th></tr></thead><tbody>' +
     ts.map(function(t) {
       return '<tr><td>' + exEsc(t.nombre) + '</td><td class="n">' + (t.lim != null ? t.lim + ' km/h' : '—') + '</td>' +
         '<td class="n">' + t.lecturas + '</td><td class="n"' + (t.fuente === 'x' ? '>—</td><td class="n">' + t.max + ' km/h</td></tr>' : (t.sobre ? ' style="color:var(--danger-fg);font-weight:700"' : '') + '>' + t.sobre + '</td><td class="n">' + t.max + ' km/h</td></tr>');
-    }).join('') + '</tbody></table></div><div class="rec-pie">Lecturas en movimiento (sobre 3 km/h).</div>';
+    }).join('') + '</tbody></table></div><div class="rec-pie">Lecturas en movimiento (sobre 3 km/h) dentro de las geocercas MLP.</div>';
 }
 
 function recGeoHtml_() {
