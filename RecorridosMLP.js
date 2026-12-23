@@ -27,7 +27,7 @@ const REC_MLP_PARADA_SEG = 900;   // detención (o falta de señal) de 15 min o 
 const REC_MLP_VIAJE_MIN_KM = 0.5; // movimientos más cortos (maniobras) no cuentan como viaje
 const REC_MLP_CORTE_EXC_SEG = 120; // lecturas sobre el límite a ≤ 2 min = la misma pasada
 const REC_MLP_TZ = 'America/Santiago';
-const REC_MLP_CACHE = 'recmlp4_';
+const REC_MLP_CACHE = 'recmlp5_';
 const REC_MLP_FLOTA_MAX_MS = 270000; // el resumen de flota corta a los 4,5 min y el dashboard pide el resto
 const REC_MLP_LUGAR_KM = 3;       // fuera de geocercas, el lugar es la geocerca más cercana a ≤ 3 km
 const REC_FUENTES = { g: 'Geocerca MLP', x: 'Fuera de geocercas MLP (no se juzga)' };
@@ -48,7 +48,7 @@ function getRecorridosMLP(params) {
     const geo = recMlpGeocercas_(sesion);
     const geocercas = geo.lista;
     if (!geocercas.length) return { error: 'No se pudieron leer las geocercas MLP de Orvis' + (geo.error ? ' (' + geo.error + ')' : '') + '.' };
-    const meta = { fecha: fecha, esHoy: fecha === hoy, origenGeocercas: geo.origen, errorGeocercas: geo.error, nGeocercas: geocercas.length,
+    const meta = { fecha: fecha, esHoy: fecha === hoy, origenGeocercas: geo.origen, errorGeocercas: geo.error, nGeocercas: geocercas.length, diagGeocercas: geo.diag,
       lastUpdated: new Date().toISOString() };
     // La caché del informe se separa por origen: si Orvis vuelve, no se reutiliza lo calculado con la hoja.
     const calcular = function(m) {
@@ -110,43 +110,60 @@ function recMlpSeveridad_(exc) { return exc <= 0 ? '' : exc <= 10 ? 'leve' : exc
 // alguna notificación "MLP NN" (su límite = NN) o, si no, las que dicen MLP /
 // Pelambres en el nombre o la descripción y traen un límite en el texto.
 // Tipos de zona Wialon: 1 línea (tramo de ancho w m), 2 polígono, 3 círculo.
+const REC_MLP_REGION = [-32.6, -72.0, -30.8, -69.9]; // zona de operación MLP: zonas fuera de esto no son de la minera
+
 function recMlpGeocercasOrvis_(sid) {
   const r = orvisLlamar_('core/search_items', {
     spec: { itemsType: 'avl_resource', propName: 'sys_name', propValueMask: '*', sortType: 'sys_name' },
     force: 1, flags: 0x1 | 0x400 | 0x1000, from: 0, to: 0
   }, sid);
-  const out = [];
-  (r.items || []).forEach(function(res) {
-    const zl = res.zl || {};
-    if (!Object.keys(zl).length) return;
-    // zona → límite, según las notificaciones MLP del recurso.
-    const limZona = {};
+  const recursos = {};
+  (r.items || []).forEach(function(res) { recursos[res.id] = res; });
+  const diag = { recursos: Object.keys(recursos).length, zonas: 0, notificaciones: [], porNombre: 0, fueraRegion: 0, sinPuntos: 0 };
+  const elegidas = {}; // "idRecurso_idZona" → { lim, por }
+  const elegir = function(resId, zonaId, lim, por) {
+    const k = resId + '_' + zonaId, e = elegidas[k];
+    if (!e || lim < e.lim) elegidas[k] = { res: +resId, zona: +zonaId, lim: lim, por: por };
+  };
+  // 1) Zonas vigiladas por notificaciones "MLP NN" (pueden estar en otro recurso: "idRecurso_idZona").
+  Object.keys(recursos).forEach(function(rid) {
+    const res = recursos[rid];
+    diag.zonas += Object.keys(res.zl || {}).length;
     Object.keys(res.unf || {}).forEach(function(k) {
-      const n = res.unf[k] || {};
-      const m = String(n.n || '').match(/MLP\D{0,3}(\d{2,3})/i);
+      const n = res.unf[k] || {}, nom = String(n.n || '');
       const p = (n.trg && n.trg.p) || {};
-      const lim = m ? +m[1] : (/MLP|pelambres/i.test(String(n.n || '')) && +p.max_speed ? +p.max_speed : null);
+      const m = nom.match(/MLP\D{0,3}(\d{2,3})/i);
+      const lim = m ? +m[1] : (/MLP|pelambres/i.test(nom) && +p.max_speed ? +p.max_speed : null);
       if (!lim) return;
-      recMlpIdsZona_(p).forEach(function(id) { if (!limZona[id] || lim < limZona[id]) limZona[id] = lim; });
+      const refs = recMlpIdsZona_(p, res.id);
+      diag.notificaciones.push(nom + ' (' + refs.length + ' zonas)');
+      refs.forEach(function(z) { elegir(z[0], z[1], lim, 'notificación'); });
     });
-    const elegidas = {};
+  });
+  // 2) Zonas con MLP / Pelambres o "NN km/h" en el nombre (respaldo si no hay notificaciones).
+  Object.keys(recursos).forEach(function(rid) {
+    const zl = recursos[rid].zl || {};
     Object.keys(zl).forEach(function(k) {
       const z = zl[k] || {}, id = z.id != null ? z.id : +k;
-      let lim = limZona[id] || null;
+      if (elegidas[rid + '_' + id]) return;
       const txt = String(z.n || '') + ' ' + String(z.d || '');
-      if (!lim && /MLP|pelambres/i.test(txt)) {
-        const m = txt.match(/\b(\d{2,3})\s*(?:km\/?h|kph)?\b/i);
-        if (m && +m[1] >= 10 && +m[1] <= 120) lim = +m[1];
-      }
-      if (lim) elegidas[id] = lim;
+      const m = /MLP|pelambres/i.test(txt) ? txt.match(/\b(\d{2,3})\s*(?:km\/?h|kph)?\b/i) : txt.match(/\b(\d{2,3})\s*km\s*\/?\s*h\b/i);
+      if (m && +m[1] >= 10 && +m[1] <= 120) { elegir(rid, id, +m[1], 'nombre'); diag.porNombre++; }
     });
-    const ids = Object.keys(elegidas).map(Number);
-    if (!ids.length) return;
-    const datos = orvisLlamar_('resource/get_zone_data', { itemId: res.id, col: ids, flags: 0x1C }, sid);
-    (Array.isArray(datos) ? datos : []).forEach(function(z) {
-      const lim = elegidas[z.id];
-      const p = z.p || [];
-      if (!lim || !p.length) return;
+  });
+  // 3) Puntos de las zonas elegidas, por recurso.
+  const porRecurso = {};
+  Object.keys(elegidas).forEach(function(k) { const e = elegidas[k]; (porRecurso[e.res] = porRecurso[e.res] || []).push(e.zona); });
+  const out = [], R = REC_MLP_REGION;
+  Object.keys(porRecurso).forEach(function(rid) {
+    if (!recursos[rid]) return;
+    const datos = orvisLlamar_('resource/get_zone_data', { itemId: +rid, col: porRecurso[rid], flags: 0x1C }, sid);
+    const lista = Array.isArray(datos) ? datos : Object.keys(datos || {}).map(function(k) { return datos[k]; });
+    lista.forEach(function(z) {
+      const e = z && elegidas[rid + '_' + z.id];
+      const p = (z && z.p) || [];
+      if (!e) return;
+      if (!p.length) { diag.sinPuntos++; return; }
       let pts, tipo = 'Polígono', ancho = MLP_ANCHO_TRAMO_DEF;
       if (z.t === 3) {
         const c = p[0], rad = +c.r || +z.w || 50, kLat = 111320, kLng = 111320 * Math.cos(c.y * Math.PI / 180);
@@ -156,40 +173,59 @@ function recMlpGeocercasOrvis_(sid) {
           pts.push([c.y + rad * Math.cos(a) / kLat, c.x + rad * Math.sin(a) / kLng]);
         }
       } else {
-        pts = p.map(function(q) { return [q.y, q.x]; });
+        pts = p.map(function(q) { return [+q.y, +q.x]; });
         if (z.t === 1 || pts.length < 3) { tipo = 'Tramo'; ancho = +z.w || MLP_ANCHO_TRAMO_DEF; }
       }
-      if (pts.length < 2) return;
+      if (pts.length < 2) { diag.sinPuntos++; return; }
+      const bb = mlpBbox_(pts, tipo === 'Tramo' ? ancho / 111000 : 0);
+      if (bb[2] < R[0] || bb[0] > R[2] || bb[3] < R[1] || bb[1] > R[3]) { diag.fueraRegion++; return; }
       const desc = String(z.d || '').trim();
       out.push({
-        id: out.length + 1, idOrvis: res.id + '_' + z.id, nombre: String(z.n || 'Geocerca ' + z.id).trim(),
-        zona: desc || 'Orvis', sector: desc, lim: lim, tipo: tipo, ancho: ancho, pts: pts,
-        bbox: mlpBbox_(pts, tipo === 'Tramo' ? ancho / 111000 : 0)
+        id: out.length + 1, idOrvis: rid + '_' + z.id, nombre: String(z.n || 'Geocerca ' + z.id).trim(),
+        zona: desc || 'Orvis', sector: desc, lim: e.lim, tipo: tipo, ancho: ancho, pts: pts, bbox: bb, por: e.por
       });
     });
   });
-  if (!out.length) throw new Error('Orvis no tiene geocercas MLP (zonas vigiladas por notificaciones "MLP NN")');
+  diag.usadas = out.length;
+  diag.porLimite = {};
+  out.forEach(function(g) { diag.porLimite[g.lim] = (diag.porLimite[g.lim] || 0) + 1; });
+  if (!out.length) throw new Error('Orvis no tiene geocercas MLP en la zona de la minera · ' + recMlpDiagTxt_(diag));
+  return { lista: out, diag: diag };
+}
+
+// Zonas que nombra el disparador de una notificación: [[idRecurso, idZona], …].
+// Acepta "3,7,9" (del mismo recurso) y "12345_7" (zona 7 del recurso 12345).
+function recMlpIdsZona_(p, resId) {
+  const out = [];
+  const leer = function(v) {
+    if (v == null) return;
+    if (Array.isArray(v)) { v.forEach(leer); return; }
+    if (typeof v === 'object') { Object.keys(v).forEach(function(k) { leer(/^\d+(_\d+)?$/.test(k) ? k : v[k]); }); return; }
+    String(v).split(/[,;\s]+/).forEach(function(s) {
+      const m = s.match(/^(\d+)_(\d+)$/);
+      if (m) out.push([+m[1], +m[2]]); else if (/^\d+$/.test(s)) out.push([resId, +s]);
+    });
+  };
+  Object.keys(p || {}).forEach(function(k) { if (/geozone|zone_id/i.test(k)) leer(p[k]); });
   return out;
 }
 
-// Ids de zona que nombra el disparador de una notificación ("geozone_ids": "3,7,9"…).
-function recMlpIdsZona_(p) {
-  const ids = [];
-  Object.keys(p || {}).forEach(function(k) {
-    if (!/geozone|zone_id/i.test(k)) return;
-    String(p[k] == null ? '' : p[k]).split(/[^\d]+/).forEach(function(s) { if (s) ids.push(+s); });
-  });
-  return ids;
+function recMlpDiagTxt_(d) {
+  if (!d) return '';
+  const lims = Object.keys(d.porLimite || {}).map(function(l) { return l + ' km/h: ' + d.porLimite[l]; }).join(', ');
+  return d.recursos + ' recurso(s), ' + d.zonas + ' zonas en total; notificaciones MLP: ' + (d.notificaciones.length ? d.notificaciones.join(', ') : 'ninguna') +
+    '; por nombre: ' + d.porNombre + '; descartadas fuera de la zona MLP: ' + d.fueraRegion + '; sin puntos: ' + d.sinPuntos +
+    (d.usadas != null ? '; usadas: ' + d.usadas + (lims ? ' (' + lims + ')' : '') : '');
 }
 
 // Geocercas para el informe: Orvis (6 h en caché); si falla, la pestaña «Geocercas MLP».
 function recMlpGeocercas_(sesion) {
   let error = '';
   try {
-    const lista = getCached('mlp_geocercas_orvis1', function() { return recMlpGeocercasOrvis_(sesion()); }, 21600);
-    if (lista && lista.length) return { lista: lista, origen: 'orvis', error: '' };
+    const r = getCached('mlp_geocercas_orvis2', function() { return recMlpGeocercasOrvis_(sesion()); }, 21600);
+    if (r && r.lista && r.lista.length) return { lista: r.lista, origen: 'orvis', error: '', diag: recMlpDiagTxt_(r.diag) };
   } catch (e) { error = String(e && e.message || e); }
-  return { lista: getCached('mlp_geocercas', leerGeocercasMLP_, 600) || [], origen: 'hoja', error: error };
+  return { lista: getCached('mlp_geocercas', leerGeocercasMLP_, 600) || [], origen: 'hoja', error: error, diag: '' };
 }
 
 // Nombre del lugar: la geocerca donde está o, fuera, la más cercana a ≤ REC_MLP_LUGAR_KM.

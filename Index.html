@@ -2514,6 +2514,7 @@ function recRenderMovil_() {
   const h = function(t) { n++; return '<h2>' + n + '. ' + t + '</h2>'; };
   cuerpo.innerHTML =
     '<div class="rec-concl"><b>Conclusión.</b> ' + recConclusion_(zonas) + '</div>' +
+    (r.segMov > 600 && !r.segGeo ? '<div class="ex-aviso" style="background:var(--warn-bg);color:var(--warn-fg)"><b>El recorrido no pasó por ninguna de las ' + (d.nGeocercas || 0) + ' geocercas MLP leídas' + (d.origenGeocercas === 'hoja' ? ' (copia de la pestaña)' : ' de Orvis') + '.</b> Si el móvil anduvo por la ruta de la minera, las geocercas leídas no son las correctas.' + (d.diagGeocercas ? '<br><small>Orvis: ' + exEsc(d.diagGeocercas) + '</small>' : '') + '</div>' : '') +
     (d.origenGeocercas === 'hoja' ? '<div class="ex-aviso" style="background:var(--warn-bg);color:var(--warn-fg)">No se pudieron leer las geocercas desde Orvis' + (d.errorGeocercas ? ' (' + exEsc(d.errorGeocercas) + ')' : '') + ': se usó la copia de la pestaña «Geocercas MLP», que puede diferir unos metros.</div>' : '') +
     '<div class="rec-sec">' + h('Recorrido del día y mapa de calor') +
       '<div class="rec-mapa-wrap"><div id="recMapa" class="rec-mapa"></div><div class="mlp-leyenda" id="recLeyenda"></div></div>' +
@@ -2538,7 +2539,8 @@ function recRenderMovil_() {
       '<li>El GPS registró un punto cada ' + (r.intervaloSeg || '—') + ' segundos (mediana); la velocidad real entre registros pudo ser algo mayor.</li>' +
       '<li>Solo se juzga la velocidad dentro de las geocercas MLP que entregó la minera, con el límite de cada una (el mismo de las alertas de Orvis).</li>' +
       (r.segSinLim > 60 ? '<li>' + recDur_(r.segSinLim) + ' en movimiento fuera de las geocercas MLP: sin límite de la minera, no se juzgaron.</li>' : '') +
-      '<li>Fuente: plataforma GPS Chile (Orvis): posiciones del móvil y ' + (d.origenGeocercas === 'hoja' ? 'copia de las geocercas MLP (pestaña «Geocercas MLP»)' : (d.nGeocercas || '') + ' geocercas MLP cargadas en Orvis') + '.</li></ul></div>';
+      '<li>Fuente: plataforma GPS Chile (Orvis): posiciones del móvil y ' + (d.origenGeocercas === 'hoja' ? 'copia de las geocercas MLP (pestaña «Geocercas MLP»)' : (d.nGeocercas || '') + ' geocercas MLP cargadas en Orvis') + '.</li>' +
+      (d.diagGeocercas ? '<li>Lectura de geocercas en Orvis: ' + exEsc(d.diagGeocercas) + '.</li>' : '') + '</ul></div>';
 
   recRenderMapa_();
   recRenderViajesMinis_();
