@@ -2243,8 +2243,8 @@ function switchTab(ev,name){
 // RECORRIDOS MLP — informe diario de ruta de Minera Los Pelambres
 // ============================================================================
 // El backend (getRecorridosMLP) trae de Orvis todas las posiciones del día y a
-// cada punto le asigna un límite: el de la geocerca MLP o, fuera de ellas, el
-// legal estimado con OpenStreetMap (poblado 50, rural 100, señalizado…).
+// cada punto le asigna el límite de la geocerca MLP (zonas de Orvis que entregó la
+// minera). Fuera de las geocercas no hay límite de la minera y no se juzga.
 // Acá se arma el informe (mismo formato que el informe de ruta de Gerencia de
 // Operaciones): indicadores, conclusión, mapa de calor, viajes con mapas chicos,
 // perfil de velocidad, excesos con severidad, zonas con excesos, resumen por
@@ -2257,9 +2257,9 @@ let recMinis = [], recPedidoFlota = 0, recPedidoMovil = 0, recFlotaVueltas = 0;
 const REC_GAP_SEG = 300;
 // Severidad (Ley de Tránsito) — paleta de estados: verde / amarillo / naranjo / rojo + gris sin dato.
 const REC_COL = { ok: '#0aac23', leve: '#fbb315', grave: '#f18a59', gravisima: '#dc3c3d', x: '#9aa0a6' };
-const REC_SEV_TXT = { ok: 'Bajo el límite', leve: 'Leve (hasta +10)', grave: 'Grave (+11 a +20)', gravisima: 'Gravísima (sobre +20)', x: 'Sin límite identificado' };
+const REC_SEV_TXT = { ok: 'Bajo el límite', leve: 'Leve (hasta +10)', grave: 'Grave (+11 a +20)', gravisima: 'Gravísima (sobre +20)', x: 'Fuera de geocercas MLP' };
 const REC_SEV_CORTO = { leve: 'Leve', grave: 'Grave', gravisima: 'Gravísima' };
-const REC_FUENTE_TXT = { g: 'geocerca MLP', u: 'poblado (estimado)', r: 'rural (legal)', a: 'autopista', c: 'convivencia', s: 'señalizado', x: 'sin dato' };
+const REC_FUENTE_TXT = { g: 'geocerca MLP', x: 'fuera de geocercas' };
 // Modo Velocidad: un solo tono (azul), claro → oscuro según km/h.
 const REC_RAMPA = [[0, '#b6d5f8'], [20, '#84b9f3'], [35, '#519ced'], [50, '#257de0'], [65, '#1b64be'], [80, '#0f4a96'], [95, '#0e3d7e']];
 
@@ -2437,14 +2437,14 @@ function recRenderFlota_() {
   const con = flota.filter(function(m) { return m.resumen && m.resumen.puntos; });
   const sum = function(k) { return con.reduce(function(a, m) { return a + (m.resumen[k] || 0); }, 0); };
   const pend = flota.filter(function(m) { return m.pendiente; }).length;
-  recCabecera_('Recorridos del día de la flota MLP: velocidad frente al límite de cada tramo',
+  recCabecera_('Recorridos del día de la flota MLP: velocidad frente al límite de las geocercas MLP',
     'Minera Los Pelambres · ' + recFechaLarga_(fecha) + (recFlota.esHoy ? ' · día en curso, datos hasta ahora' : ''));
   document.getElementById('recKpis').innerHTML =
     recKpi_('', con.length + ' / ' + flota.length, 'móviles con<br>recorrido') +
     recKpi_('', Math.round(sum('km')).toLocaleString('es-CL') + ' km', 'recorridos<br>en total') +
     recKpi_('', sum('viajes'), 'viajes') +
     recKpi_(sum('excesos') ? 'malo' : 'bueno', sum('excesos'), 'pasadas con exceso<br>(' + sum('gravisima') + ' gravísimas · ' + sum('grave') + ' graves · ' + sum('leve') + ' leves)') +
-    recKpi_(sum('excesosGeo') ? 'malo' : 'bueno', sum('excesosGeo'), 'de ellas dentro de<br>geocercas MLP');
+    recKpi_('', recFlota.nGeocercas || '—', 'geocercas MLP<br>' + (recFlota.origenGeocercas === 'hoja' ? '(copia de la pestaña)' : 'leídas de Orvis'));
   const filas = flota.slice().sort(function(a, b) {
     const ra = a.resumen || {}, rb = b.resumen || {};
     return (rb.gravisima || 0) - (ra.gravisima || 0) || (rb.excesos || 0) - (ra.excesos || 0) || (rb.puntos ? 1 : 0) - (ra.puntos ? 1 : 0) ||
@@ -2455,6 +2455,7 @@ function recRenderFlota_() {
     (pend ? '<div class="rec-concl" style="background:var(--info-bg)">Calculando ' + pend + ' móvil(es) más… la tabla se completa sola.</div>' : '') +
     '<div class="rec-sec"><h2>Móviles del día <small>Haz clic en un móvil para abrir su informe</small></h2>' +
     (errores ? '<div class="ex-aviso" style="background:var(--warn-bg);color:var(--warn-fg)">' + errores + ' patente(s) no se pudieron consultar en Orvis. Usa «Recargar» para reintentar.</div>' : '') +
+    (recFlota.origenGeocercas === 'hoja' ? '<div class="ex-aviso" style="background:var(--warn-bg);color:var(--warn-fg)">No se pudieron leer las geocercas desde Orvis' + (recFlota.errorGeocercas ? ' (' + exEsc(recFlota.errorGeocercas) + ')' : '') + ': se usó la copia de la pestaña «Geocercas MLP».</div>' : '') +
     '<div class="tabla-wrap"><table class="rec-t rec-tabla-flota"><thead><tr><th>Móvil</th><th>Conductor</th><th>Horario</th><th class="n">Km</th><th class="n">Viajes</th><th class="n">Vel. máx.</th><th>Cumplimiento</th><th>Excesos</th><th class="n">Mayor exceso</th></tr></thead><tbody>' +
     filas.map(function(m) {
       const r = m.resumen || {};
@@ -2513,10 +2514,10 @@ function recRenderMovil_() {
   const h = function(t) { n++; return '<h2>' + n + '. ' + t + '</h2>'; };
   cuerpo.innerHTML =
     '<div class="rec-concl"><b>Conclusión.</b> ' + recConclusion_(zonas) + '</div>' +
-    (r.osmError ? '<div class="ex-aviso" style="background:var(--warn-bg);color:var(--warn-fg)">No se pudieron leer los límites fuera de las geocercas (' + exEsc(r.osmError) + '): esos tramos salen como «sin límite identificado».</div>' : '') +
+    (d.origenGeocercas === 'hoja' ? '<div class="ex-aviso" style="background:var(--warn-bg);color:var(--warn-fg)">No se pudieron leer las geocercas desde Orvis' + (d.errorGeocercas ? ' (' + exEsc(d.errorGeocercas) + ')' : '') + ': se usó la copia de la pestaña «Geocercas MLP», que puede diferir unos metros.</div>' : '') +
     '<div class="rec-sec">' + h('Recorrido del día y mapa de calor') +
       '<div class="rec-mapa-wrap"><div id="recMapa" class="rec-mapa"></div><div class="mlp-leyenda" id="recLeyenda"></div></div>' +
-      '<div class="rec-pie">Ruta coloreada por severidad (verde: bajo el límite · amarillo: leve hasta +10 km/h · naranjo: grave +11 a +20 · rojo: gravísima sobre +20; gris: sin límite identificado). ' +
+      '<div class="rec-pie">Ruta coloreada por severidad (verde: bajo el límite · amarillo: leve hasta +10 km/h · naranjo: grave +11 a +20 · rojo: gravísima sobre +20; gris: fuera de las geocercas MLP, no se juzga). ' +
       'El halo marca los puntos donde la velocidad llegó al 80 % del límite o más.</div></div>' +
     '<div class="rec-sec">' + h('Viajes del día') + recViajesHtml_() + '</div>' +
     '<div class="rec-sec">' + h('Perfil de velocidad frente al límite') +
@@ -2535,9 +2536,9 @@ function recRenderMovil_() {
     '<div class="rec-sec rec-notas"><h3>Notas sobre los datos</h3><ul>' +
       (d.esHoy ? '<li>Datos hasta las ' + recHora_(r.ultimo) + '; el día sigue en curso y puede tener más registros.</li>' : '') +
       '<li>El GPS registró un punto cada ' + (r.intervaloSeg || '—') + ' segundos (mediana); la velocidad real entre registros pudo ser algo mayor.</li>' +
-      '<li>Dentro de las geocercas MLP se usa su límite (el mismo de las alertas de Orvis). Fuera de ellas el límite se asignó automáticamente según la vía y el entorno en OpenStreetMap: en caseríos sin límite urbano señalizado se usó 50 km/h por estar en área poblada; confirmar en terreno antes de tratarlo como infracción.</li>' +
-      (r.segSinLim > 60 ? '<li>' + recDur_(r.segSinLim) + ' en movimiento sin límite identificado (lejos de vías conocidas o fuera de la zona MLP): no se juzgaron.</li>' : '') +
-      '<li>Fuente: plataforma GPS Chile (Orvis), geocercas MLP del Unificador y OpenStreetMap.</li></ul></div>';
+      '<li>Solo se juzga la velocidad dentro de las geocercas MLP que entregó la minera, con el límite de cada una (el mismo de las alertas de Orvis).</li>' +
+      (r.segSinLim > 60 ? '<li>' + recDur_(r.segSinLim) + ' en movimiento fuera de las geocercas MLP: sin límite de la minera, no se juzgaron.</li>' : '') +
+      '<li>Fuente: plataforma GPS Chile (Orvis): posiciones del móvil y ' + (d.origenGeocercas === 'hoja' ? 'copia de las geocercas MLP (pestaña «Geocercas MLP»)' : (d.nGeocercas || '') + ' geocercas MLP cargadas en Orvis') + '.</li></ul></div>';
 
   recRenderMapa_();
   recRenderViajesMinis_();
@@ -2549,23 +2550,21 @@ function recRenderMovil_() {
 function recConclusion_(zonas) {
   const d = recDet, r = d.resumen, ex = d.excesos || [];
   const tipos = d.tipos || [];
-  const rural = tipos.filter(function(t) { return t.fuente === 'r'; })[0];
+  const fuera = tipos.filter(function(t) { return t.fuente === 'x'; })[0];
   const partes = [];
   partes.push('El móvil recorrió ' + recNum_(r.km) + ' km entre las ' + recHora_(r.primero) + ' y las ' + recHora_(r.ultimo) +
     ' en ' + r.viajes + (r.viajes === 1 ? ' viaje' : ' viajes') + '.');
   if (!ex.length) {
-    partes.push('<b>No superó el límite en ningún tramo medido</b> (máximo ' + r.velMax + ' km/h' + (r.velMaxLim != null ? ' con límite ' + r.velMaxLim : '') + ').');
+    partes.push('<b>No superó el límite en ninguna geocerca MLP</b> (máximo ' + r.velMax + ' km/h' + (r.velMaxLim != null ? ' con límite ' + r.velMaxLim : '') + ').');
   } else {
     const m = r.mayorExceso;
-    partes.push('Registró <b>' + ex.length + (ex.length === 1 ? ' pasada' : ' pasadas') + ' sobre el límite</b> (' + r.lecturasSobre + ' lecturas GPS)' +
-      (r.excesosGeo ? ', ' + r.excesosGeo + ' de ellas dentro de geocercas MLP' : ', ninguna dentro de geocercas MLP') + '.');
+    partes.push('Registró <b>' + ex.length + (ex.length === 1 ? ' pasada' : ' pasadas') + ' sobre el límite de geocercas MLP</b> (' + r.lecturasSobre + ' lecturas GPS).');
     partes.push('La más alta fue <b>' + m.velMax + ' km/h con límite ' + m.lim + (m.lugar ? ' en ' + exEsc(m.lugar) : '') + '</b> (' + recHora_(m.ini) + ', ' + (m.sev === 'gravisima' ? 'gravísima' : m.sev) + ').');
     const rep = zonas.filter(function(z) { return z.viajes.length > 1; });
     if (rep.length) partes.push('Los excesos se repiten en los mismos puntos en distintos viajes: ' + rep.map(function(z) { return exEsc(z.nombre); }).join(', ') + '.');
-    if (ex.some(function(e) { return e.fuente === 'u'; })) partes.push('Los excesos en poblados fuera de las geocercas se midieron contra 50 km/h (estimado): conviene confirmar en terreno que tienen señal de límite urbano.');
   }
-  if (rural && rural.lecturas && !rural.sobre) partes.push('En camino rural se mantuvo bajo el límite (máximo ' + rural.max + ' km/h con límite 100).');
-  if (r.cumplGeo != null) partes.push('Dentro de las geocercas MLP cumplió el ' + recNum_(r.cumplGeo) + ' % del tiempo.');
+  if (r.cumplGeo != null) partes.push('Dentro de las geocercas MLP cumplió el límite el ' + recNum_(r.cumplGeo) + ' % del tiempo en movimiento.');
+  if (fuera && fuera.lecturas) partes.push('Fuera de las geocercas (sin límite de la minera) llegó a ' + fuera.max + ' km/h.');
   return partes.join(' ');
 }
 
@@ -2576,7 +2575,7 @@ function recHallazgos_(zonas) {
       ' (hasta ' + z.max + ' km/h con límite ' + z.lim + '). No es un descuido aislado: el conductor no reduce al pasar por ese tramo.');
   });
   (d.tipos || []).forEach(function(t) {
-    if (t.lecturas >= 10 && !t.sobre && t.fuente !== 'x') out.push('<b>Sin excesos en ' + exEsc(t.nombre.toLowerCase()) + (t.lim && t.fuente !== 'g' ? ' (' + t.lim + ' km/h)' : '') + ':</b> en ' + t.lecturas + ' lecturas la velocidad nunca pasó de ' + t.max + ' km/h.');
+    if (t.lecturas >= 10 && !t.sobre && t.fuente === 'g') out.push('<b>Sin excesos en ' + exEsc(t.nombre.toLowerCase().replace('geocerca mlp', 'geocercas MLP de')) + ':</b> en ' + t.lecturas + ' lecturas la velocidad nunca pasó de ' + t.max + ' km/h.');
   });
   const geoExc = (d.geocercas || []).filter(function(g) { return g.excesos; });
   if (geoExc.length) out.push('<b>Geocercas MLP con excesos:</b> ' + geoExc.map(function(g) { return exEsc(g.nombre) + ' (' + g.excesos + ', máx. ' + g.velMax + ' km/h)'; }).join('; ') + '. Estas son las que ve la mina.');
@@ -2601,7 +2600,7 @@ function recZonas_() {
     z.bounds = [[Math.min.apply(null, lats), Math.min.apply(null, lngs)], [Math.max.apply(null, lats), Math.max.apply(null, lngs)]];
     const top = z.excesos.reduce(function(a, e) { return !a || e.exc > a.exc ? e : a; }, null);
     z.max = top.velMax; z.lim = top.lim;
-    z.nombre = [top.via, top.lugar || top.geocerca].filter(Boolean).join(' · ') || 'Zona sin nombre';
+    z.nombre = [top.geocerca, top.lugar].filter(Boolean).join(' · ') || 'Zona sin nombre';
     z.viajes = z.excesos.map(function(e) { return e.viaje; }).filter(function(v, i, a) { return v && a.indexOf(v) === i; }).sort();
     z.texto = z.nombre + '. ' + z.excesos.length + (z.excesos.length === 1 ? ' pasada' : ' pasadas') + ' (' + z.excesos.map(function(e) { return recHora_(e.ini); }).join(', ') + ')' +
       ', hasta ' + z.max + ' km/h con límite ' + z.lim + (z.viajes.length > 1 ? '. Se repite en los viajes ' + z.viajes.join(' y ') + '.' : '.');
@@ -2631,13 +2630,13 @@ function recViajesHtml_() {
 function recExcesosHtml_() {
   const ex = recDet.excesos || [], iv = recDet.resumen.intervaloSeg || 20;
   if (!ex.length) return '<div class="empty-msg" style="padding:16px;color:var(--ok-fg)">✓ Sin excesos: siempre en el límite o por debajo.</div>';
-  return '<div class="tabla-wrap"><table class="rec-t"><thead><tr><th>#</th><th>Hora</th><th>Viaje</th><th>Vía y sector</th><th class="n">Vel. máx.</th><th class="n">Límite</th><th>Severidad</th><th class="n">Lecturas</th><th class="n">Tiempo sobre el límite</th></tr></thead><tbody>' +
+  return '<div class="tabla-wrap"><table class="rec-t"><thead><tr><th>#</th><th>Hora</th><th>Viaje</th><th>Geocerca</th><th class="n">Vel. máx.</th><th class="n">Límite</th><th>Severidad</th><th class="n">Lecturas</th><th class="n">Tiempo sobre el límite</th></tr></thead><tbody>' +
     ex.map(function(e, i) {
-      const sector = [e.via, e.geocerca || e.lugar].filter(Boolean).join(' · ') || '—';
+      const sector = [e.geocerca, e.lugar].filter(Boolean).join(' · ') || '—';
       const gps = e.satsMin != null && e.satsMin < 6 ? ' <span title="Pocos satélites: la velocidad puede no ser real" style="color:var(--warn-fg)">⚠ GPS</span>' : '';
       return '<tr class="' + (i === recExcSel ? 'sel' : '') + '" onclick="recSelExceso(' + i + ')"><td>' + (i + 1) + '</td>' +
         '<td>' + recHora_(e.ini) + (e.durSeg >= 60 ? '–' + recHora_(e.fin) : '') + '</td><td>' + (e.viaje || '—') + '</td>' +
-        '<td>' + exEsc(sector) + gps + '<div class="rec-sub">' + exEsc(REC_FUENTE_TXT[e.fuente] || '') + '</div></td>' +
+        '<td>' + exEsc(sector) + gps + '</td>' +
         '<td class="n"><b style="color:' + (e.sev === 'leve' ? '#a16207' : REC_COL[e.sev]) + '">' + e.velMax + ' km/h</b></td>' +
         '<td class="n">' + e.lim + ' km/h</td><td>' + recChipSev_(e.sev) + '</td><td class="n">' + e.lecturas + '</td>' +
         '<td class="n">~' + recDur_(Math.max(e.durSeg, e.lecturas * iv)) + '</td></tr>';
@@ -2649,8 +2648,8 @@ function recTiposHtml_() {
   const ts = recDet.tipos || [];
   return '<div class="tabla-wrap"><table class="rec-t"><thead><tr><th>Tramo</th><th class="n">Límite</th><th class="n">Lecturas</th><th class="n">Sobre el límite</th><th class="n">Máxima</th></tr></thead><tbody>' +
     ts.map(function(t) {
-      return '<tr><td>' + exEsc(t.nombre) + (t.fuente === 'u' ? ' <span class="rec-sub">(estimado)</span>' : '') + '</td><td class="n">' + (t.lim != null ? t.lim + ' km/h' : '—') + '</td>' +
-        '<td class="n">' + t.lecturas + '</td><td class="n"' + (t.sobre ? ' style="color:var(--danger-fg);font-weight:700"' : '') + '>' + t.sobre + '</td><td class="n">' + t.max + ' km/h</td></tr>';
+      return '<tr><td>' + exEsc(t.nombre) + '</td><td class="n">' + (t.lim != null ? t.lim + ' km/h' : '—') + '</td>' +
+        '<td class="n">' + t.lecturas + '</td><td class="n"' + (t.fuente === 'x' ? '>—</td><td class="n">' + t.max + ' km/h</td></tr>' : (t.sobre ? ' style="color:var(--danger-fg);font-weight:700"' : '') + '>' + t.sobre + '</td><td class="n">' + t.max + ' km/h</td></tr>');
     }).join('') + '</tbody></table></div><div class="rec-pie">Lecturas en movimiento (sobre 3 km/h).</div>';
 }
 
@@ -2668,13 +2667,11 @@ function recGeoHtml_() {
 }
 
 function recReglasHtml_(num) {
-  return '<div class="rec-sec"><h2>' + (num ? num + '. ' : '') + 'Reglas aplicadas</h2><div class="tabla-wrap"><table class="rec-t"><thead><tr><th>Situación</th><th>Límite usado</th><th>Base</th></tr></thead><tbody>' +
-    [['Dentro de una geocerca MLP', 'El de la geocerca', 'Geocercas de velocidad MLP (las mismas de las alertas de Orvis)'],
-     ['Calle o camino con límite señalizado en el mapa', 'Según señal', 'Etiqueta de velocidad en OpenStreetMap'],
-     ['Zona urbana (calle residencial o junto a un poblado)', '50 km/h', 'Ley de Tránsito, art. 145 (estimado: confirmar señal)'],
-     ['Pasaje o calle de convivencia', '30 km/h', 'Zona de tránsito calmado'],
-     ['Camino rural bidireccional', '100 km/h', 'Ley de Tránsito, art. 150'],
-     ['Autopista', '120 km/h', 'Ley de Tránsito, art. 150']].map(function(f) {
+  return '<div class="rec-sec"><h2>' + (num ? num + '. ' : '') + 'Reglas aplicadas</h2><div class="tabla-wrap"><table class="rec-t"><thead><tr><th>Situación</th><th>Criterio</th><th>Base</th></tr></thead><tbody>' +
+    [['Dentro de una geocerca MLP', 'El de la geocerca (si se cruzan dos, el menor)', 'Geocercas de velocidad entregadas por la minera y cargadas en Orvis (las mismas de las alertas)'],
+     ['Hasta 3 km/h bajo el límite', 'Pre-alerta', 'Cerca del límite: no es exceso'],
+     ['Sobre el límite de la geocerca', 'Exceso', 'Sin tolerancia (regla MLP)'],
+     ['Fuera de las geocercas MLP', 'No se juzga', 'La minera no fija límite fuera de sus geocercas']].map(function(f) {
       return '<tr><td>' + f[0] + '</td><td>' + f[1] + '</td><td>' + f[2] + '</td></tr>';
     }).join('') + '</tbody></table></div>' +
     '<div class="rec-pie">Severidad según la Ley de Tránsito: leve hasta 10 km/h sobre el límite; grave de 11 a 20 km/h; gravísima sobre 20 km/h. En MLP no hay tolerancia sobre el límite.</div></div>';
@@ -2735,7 +2732,7 @@ function recDibujarTrack_(mapa, capaTrack, capaPtos, capaExc, pts, principal) {
     pts.forEach(function(p) {
       const g = p[4] && geo[p[4]];
       L.circleMarker([p[1], p[2]], { radius: 3, color: '#fff', weight: 1, fillColor: colorDe(p), fillOpacity: 1 })
-        .bindTooltip(recHoraT_(p[0], true) + ' · ' + p[3] + ' km/h' + (p[5] != null ? ' · límite ' + p[5] + ' (' + (g ? exEsc(g.nombre) : REC_FUENTE_TXT[p[6]] || '') + ')' : ' · sin límite identificado'))
+        .bindTooltip(recHoraT_(p[0], true) + ' · ' + p[3] + ' km/h' + (p[5] != null ? ' · límite ' + p[5] + ' (' + (g ? exEsc(g.nombre) : REC_FUENTE_TXT[p[6]] || '') + ')' : ' · fuera de geocercas MLP'))
         .addTo(capaPtos);
     });
     const a = pts[0], z = pts[pts.length - 1];
@@ -2743,7 +2740,7 @@ function recDibujarTrack_(mapa, capaTrack, capaPtos, capaExc, pts, principal) {
     L.circleMarker([z[1], z[2]], { radius: 7, color: '#1a1a1a', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip('Última posición · ' + recHoraT_(z[0])).addTo(capaPtos);
     (recDet.excesos || []).forEach(function(e, i) {
       const m = L.circleMarker([e.lat, e.lng], { radius: i === recExcSel ? 10 : 7, color: i === recExcSel ? '#1a1a1a' : '#fff', weight: 2, fillColor: REC_COL[e.sev], fillOpacity: 1 }).addTo(capaExc);
-      m.bindTooltip(exEsc(recHora_(e.ini) + ' · ' + e.velMax + ' km/h con límite ' + e.lim + ' (+' + e.exc + ', ' + (REC_SEV_CORTO[e.sev] || '') + ') · ' + ([e.via, e.geocerca || e.lugar].filter(Boolean).join(' · '))));
+      m.bindTooltip(exEsc(recHora_(e.ini) + ' · ' + e.velMax + ' km/h con límite ' + e.lim + ' (+' + e.exc + ', ' + (REC_SEV_CORTO[e.sev] || '') + ') · ' + ([e.geocerca, e.lugar].filter(Boolean).join(' · '))));
       m.on('click', function() { recSelExceso(i); });
     });
   }
@@ -2905,7 +2902,7 @@ function recDibujarPerfil_() {
     cruz.setAttribute('x1', X(p[0])); cruz.setAttribute('x2', X(p[0])); cruz.style.display = '';
     pto.setAttribute('cx', X(p[0])); pto.setAttribute('cy', Y(p[3])); pto.style.display = '';
     tip.innerHTML = '<b>' + recHoraT_(p[0], true) + '</b> · ' + p[3] + ' km/h<br>' +
-      (p[5] != null ? 'Límite ' + p[5] + ' km/h · ' + exEsc(g ? g.nombre : REC_FUENTE_TXT[p[6]] || '') + '<br><span style="color:' + (sev === 'ok' ? 'var(--ok-fg)' : 'var(--danger-fg)') + '">' + REC_SEV_TXT[sev] + '</span>' : 'Sin límite identificado');
+      (p[5] != null ? 'Límite ' + p[5] + ' km/h · ' + exEsc(g ? g.nombre : REC_FUENTE_TXT[p[6]] || '') + '<br><span style="color:' + (sev === 'ok' ? 'var(--ok-fg)' : 'var(--danger-fg)') + '">' + REC_SEV_TXT[sev] + '</span>' : 'Fuera de geocercas MLP (no se juzga)');
     tip.style.display = '';
     tip.style.left = Math.max(0, Math.min(X(p[0]) + 12, W - tip.offsetWidth - 4)) + 'px';
     if (recMapa) {
