@@ -292,8 +292,8 @@ function doGet(e) {
     } else if (source === 'informe_excesos_enviar') {
       result = enviarInformeExcesos({ token: params.token || null, tipo: params.tipo || '', destinatarios: params.destinatarios || '' });
 
-    } else if (source === 'excesos_mlp') {
-      result = getExcesosMLP({ token: params.token || null, dias: params.dias || '' });
+    } else if (source === 'recorridos_mlp') {
+      result = getRecorridosMLP({ token: params.token || null, fecha: params.fecha || '', patente: params.patente || '' });
 
     } else if (source === 'exceso_decidir') {
       result = decidirExcesoVelocidad({
@@ -5815,19 +5815,18 @@ function excesosRecientes_() {
 }
 
 // ── Cola de alertas MLP en tiempo real ──
-// En Minera Los Pelambres se circula 10 km/h bajo el límite de la geocerca
-// (zona 50 → máximo 40) y no se admite ningún exceso: ver mlpMaxOperacion_.
+// En Minera Los Pelambres el máximo es el límite de la geocerca (zona 30 → 30)
+// y no se admite ningún exceso sobre él: ver mlpMaxOperacion_.
 // Las alertas MLP no esperan a la hoja "Excesos de velocidad": se agregan a
 // esta cola (CacheService, sin leer la planilla) en el mismo momento en que
 // llegan al doPost:
 //   · alerta de Orvis por geocerca (recibirAlertaOrvisMLP_), y
 //   · posición GPS AVL (recibirPosicionesGPS_ → exalMlpEvaluarPuntos_), medida
 //     contra la geocerca más restrictiva que la contiene:
-//       - PRE-ALERTA: desde MLP_PREALERTA_KMH bajo el máximo (zona 50 → 37 a 40),
+//       - PRE-ALERTA: desde MLP_PREALERTA_KMH bajo el máximo (zona 50 → 47 a 50),
 //         para avisar antes de que se pase;
-//       - EXCESO: sobre el máximo (zona 50 → más de 40). Puntos seguidos
-//         (≤ MLP_CORTE_EVENTO_SEG) = un solo evento, con el mismo ID que usa
-//         getExcesosMLP.
+//       - EXCESO: sobre el máximo (zona 50 → más de 50). Puntos seguidos
+//         (≤ MLP_CORTE_EVENTO_SEG) = un solo evento, con un ID propio.
 const EXAL_MLP_COLA_KEY = 'exal_mlp_cola_v1';
 const EXAL_MLP_ESTADO_KEY = 'exal_mlp_estado_v1';
 const EXAL_MLP_COLA_MAX = 40;
@@ -6455,8 +6454,10 @@ const MLP_RECORRIDO_TAB = 'Recorrido MLP';
 const MLP_GEOCERCAS_ENC = ['Nombre', 'Zona', 'Sector', 'Límite km/h', 'Tipo', 'Ancho tramo (m)', 'Coordenadas', 'Activa'];
 const MLP_RECORRIDO_ENC = ['Fecha y hora', 'Patente', 'Conductor', 'Latitud', 'Longitud', 'Velocidad km/h'];
 const MLP_TOLERANCIA_KMH = 0;        // km/h sobre el máximo de operación antes de contar exceso
-const MLP_MARGEN_OPERACION_KMH = 10; // en MLP se circula 10 km/h bajo el límite: zona 50 → máximo 40
-const MLP_PREALERTA_KMH = 3;         // pre-alerta del dashboard desde 3 km/h bajo el máximo (zona 50 → 37)
+// Margen bajo el límite de la geocerca. Hasta el 22-12-2026 era 10 (zona 30 → máximo 20);
+// desde entonces, por decisión de operaciones, el exceso se cuenta sobre el límite mismo.
+const MLP_MARGEN_OPERACION_KMH = 0;
+const MLP_PREALERTA_KMH = 3;         // pre-alerta del dashboard desde 3 km/h bajo el máximo (zona 50 → 47)
 
 // Velocidad máxima de operación en una geocerca MLP: límite − MLP_MARGEN_OPERACION_KMH.
 function mlpMaxOperacion_(lim) {
@@ -6614,42 +6615,6 @@ function mlpPatentes_() {
     set[k] = { cliente: r.cliente, movil: r.movil.replace(r.cliente, '').trim(), conductor: r.conductor };
   });
   return set;
-}
-
-function getExcesosMLP(params) {
-  const usuario = verificarToken_((params && params.token) || null);
-  if (!usuario) return { error: 'token_invalido' };
-
-  const dias = Math.max(1, Math.min(366, parseInt((params && params.dias) || MLP_DIAS_DEF, 10) || MLP_DIAS_DEF));
-  const desde = new Date(Date.now() - dias * 86400000);
-  const geocercas = leerGeocercasMLP_();
-  const patentesMLP = mlpPatentes_();
-
-  // Única fuente: las alertas Orvis MLP que llegan a «Excesos de velocidad» del Unificador.
-  const salida = leerExcesosMLPUnificador_(desde, geocercas, patentesMLP);
-  const porGeocerca = {};
-  geocercas.forEach(function(g) { porGeocerca[g.id] = { excesos: 0, velMax: 0 }; });
-  salida.forEach(function(a) {
-    const pg = a.gid && porGeocerca[a.gid];
-    if (!pg) return;
-    pg.excesos++;
-    pg.velMax = Math.max(pg.velMax, a.velMax);
-  });
-  salida.sort(function(a, b) { return a.inicio < b.inicio ? 1 : a.inicio > b.inicio ? -1 : 0; });
-
-  return {
-    excesos: salida,
-    geocercas: geocercas.map(function(g) {
-      return { id: g.id, nombre: g.nombre, zona: g.zona, sector: g.sector, lim: g.lim, tipo: g.tipo, ancho: g.ancho,
-        pts: g.pts, excesos: porGeocerca[g.id].excesos, velMax: porGeocerca[g.id].velMax };
-    }),
-    resumen: {
-      dias: dias, patentes: Object.keys(patentesMLP), margenOperacion: MLP_MARGEN_OPERACION_KMH,
-      geocercasReconstruidas: geocercas.filter(function(g) { return g.reconstruida; }).length,
-      alertasOrvis: salida.length
-    },
-    lastUpdated: new Date().toISOString()
-  };
 }
 
 // Carga las geocercas desde el KMZ o KML de Skynav guardado en Drive.
@@ -6952,56 +6917,4 @@ function recibirAlertaOrvisMLP_(p) {
     lock.releaseLock();
   }
   return { ok: true, guardada: true };
-}
-
-// Alertas de Orvis en el mismo formato que los eventos medidos de getExcesosMLP.
-// Alertas MLP que Orvis manda al Unificador ("Excesos de velocidad"): son las
-// filas cuya Ubicación empieza con "MLP <límite> - …" (texto de las
-// notificaciones por geocerca MLP 20…120).
-function leerExcesosMLPUnificador_(desde, geocercas, patentesMLP) {
-  const sh = excesosHoja_();
-  const ultima = sh.getLastRow();
-  if (ultima <= EXCESOS_FILA_ENC) return [];
-  const col = excesosColumnas_(sh);
-  if (!col.ubic) return [];
-  const vals = sh.getRange(EXCESOS_FILA_ENC + 1, 1, ultima - EXCESOS_FILA_ENC, col._ultima).getValues();
-  const v = function(row, k) { return col[k] ? row[col[k] - 1] : ''; };
-  const out = [];
-  vals.forEach(function(row) {
-    const m = String(v(row, 'ubic') || '').trim().match(/^MLP\s*(\d+)\s*-\s*(.*)$/i);
-    if (!m) return;
-    const f = mlpFechaHora_(v(row, 'fecha'));
-    if (!f || f < desde) return;
-    const lim = excesosNum_(v(row, 'lim')) || Number(m[1]);
-    const vel = excesosNum_(v(row, 'vel'));
-    if (vel == null) return;
-    let coord = parseLatLng(v(row, 'coord'));
-    if (!coord) {
-      const c = String(v(row, 'evidencia') || '').match(/Coordenadas:\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
-      if (c) coord = [Number(c[1]), Number(c[2])];
-    }
-    // Geocerca: la que contiene el punto (prefiriendo la del mismo límite).
-    let g = null;
-    if (coord) {
-      geocercas.forEach(function(c) {
-        const b = c.bbox;
-        if (coord[0] < b[0] || coord[0] > b[2] || coord[1] < b[1] || coord[1] > b[3]) return;
-        const ok = c.tipo === 'Tramo' ? mlpDistTramo_(coord[0], coord[1], c.pts) <= c.ancho / 2 : mlpEnPoligono_(coord[0], coord[1], c.pts);
-        if (ok && (!g || (c.lim === lim && g.lim !== lim) || (c.lim < g.lim && g.lim !== lim))) g = c;
-      });
-    }
-    const pat = excesosPatenteNorm_(v(row, 'patente'));
-    const info = (patentesMLP || {})[pat] || {};
-    out.push({
-      id: String(v(row, 'id') || ('UNI-' + pat + '-' + f.getTime())), fuente: 'Orvis', gid: g ? g.id : null,
-      inicio: mlpFmt_(f), fin: mlpFmt_(f), duracionSeg: 0, puntos: 1,
-      patente: pat, conductor: String(v(row, 'condVig') || '').trim() || info.conductor || '',
-      geocerca: g ? g.nombre : (m[2].trim() || 'MLP ' + m[1]),
-      zona: g ? g.zona : 'Sin zona', sector: g ? g.sector : '', lim: lim, maxOp: mlpMaxOperacion_(lim),
-      velMax: vel, exc: Math.round((vel - mlpMaxOperacion_(lim)) * 10) / 10,
-      decision: String(v(row, 'decision') || '').trim(),
-      coord: coord || (g ? g.pts[0] : null)
-    });
-  });
-  return out;
 }
