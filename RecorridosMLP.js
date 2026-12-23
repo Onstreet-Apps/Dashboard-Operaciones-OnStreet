@@ -27,7 +27,7 @@ const REC_MLP_PARADA_SEG = 900;   // detención (o falta de señal) de 15 min o 
 const REC_MLP_VIAJE_MIN_KM = 0.5; // movimientos más cortos (maniobras) no cuentan como viaje
 const REC_MLP_CORTE_EXC_SEG = 120; // lecturas sobre el límite a ≤ 2 min = la misma pasada
 const REC_MLP_TZ = 'America/Santiago';
-const REC_MLP_CACHE = 'recmlp5_';
+const REC_MLP_CACHE = 'recmlp6_';
 const REC_MLP_FLOTA_MAX_MS = 270000; // el resumen de flota corta a los 4,5 min y el dashboard pide el resto
 const REC_MLP_LUGAR_KM = 3;       // fuera de geocercas, el lugar es la geocerca más cercana a ≤ 3 km
 const REC_FUENTES = { g: 'Geocerca MLP', x: 'Fuera de geocercas MLP (no se juzga)' };
@@ -179,10 +179,10 @@ function recMlpGeocercasOrvis_(sid) {
       if (pts.length < 2) { diag.sinPuntos++; return; }
       const bb = mlpBbox_(pts, tipo === 'Tramo' ? ancho / 111000 : 0);
       if (bb[2] < R[0] || bb[0] > R[2] || bb[3] < R[1] || bb[1] > R[3]) { diag.fueraRegion++; return; }
-      const desc = String(z.d || '').trim();
+      const c = recMlpCamposDesc_(z.d);
       out.push({
         id: out.length + 1, idOrvis: rid + '_' + z.id, nombre: String(z.n || 'Geocerca ' + z.id).trim(),
-        zona: desc || 'Orvis', sector: desc, lim: e.lim, tipo: tipo, ancho: ancho, pts: pts, bbox: bb, por: e.por
+        zona: c.zona || '', sector: c.sector || '', lim: e.lim, tipo: tipo, ancho: ancho, pts: pts, bbox: bb, por: e.por
       });
     });
   });
@@ -191,6 +191,20 @@ function recMlpGeocercasOrvis_(sid) {
   out.forEach(function(g) { diag.porLimite[g.lim] = (diag.porLimite[g.lim] || 0) + 1; });
   if (!out.length) throw new Error('Orvis no tiene geocercas MLP en la zona de la minera · ' + recMlpDiagTxt_(diag));
   return { lista: out, diag: diag };
+}
+
+// Descripción de la zona en Orvis: "Velocidad máxima: 30 km/h<br>Sector: Salamanca<br>Zona Exterior<br>…"
+// (a veces con el HTML escapado: &lt;br&gt;) → { sector, zona, texto }.
+function recMlpCamposDesc_(d) {
+  const txt = String(d || '').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&').replace(/&nbsp;/gi, ' ');
+  const lineas = txt.split(/<br\s*\/?>|\r?\n/i).map(function(l) { return l.replace(/<[^>]*>/g, '').trim(); }).filter(Boolean);
+  const out = { texto: lineas.join(' · ') };
+  lineas.forEach(function(l) {
+    let m = l.match(/^sector\s*:?\s*(.+)$/i); if (m) out.sector = m[1].trim();
+    m = l.match(/^zona\s*:?\s*(.+)$/i); if (m) out.zona = m[1].trim();
+  });
+  if (!out.sector && lineas.length === 1 && !/:/.test(lineas[0])) out.sector = lineas[0];
+  return out;
 }
 
 // Zonas que nombra el disparador de una notificación: [[idRecurso, idZona], …].
@@ -222,7 +236,7 @@ function recMlpDiagTxt_(d) {
 function recMlpGeocercas_(sesion) {
   let error = '';
   try {
-    const r = getCached('mlp_geocercas_orvis2', function() { return recMlpGeocercasOrvis_(sesion()); }, 21600);
+    const r = getCached('mlp_geocercas_orvis3', function() { return recMlpGeocercasOrvis_(sesion()); }, 21600);
     if (r && r.lista && r.lista.length) return { lista: r.lista, origen: 'orvis', error: '', diag: recMlpDiagTxt_(r.diag) };
   } catch (e) { error = String(e && e.message || e); }
   return { lista: getCached('mlp_geocercas', leerGeocercasMLP_, 600) || [], origen: 'hoja', error: error, diag: '' };

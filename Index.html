@@ -2479,7 +2479,7 @@ function recRenderFlota_() {
 function recBarraCumpl_(c) {
   if (c == null) return '<span style="color:var(--text-3)">—</span>';
   const col = c >= 99 ? REC_COL.ok : c >= 95 ? REC_COL.leve : REC_COL.gravisima;
-  return '<span class="rec-barra"><i style="width:' + Math.max(2, c) + '%;background:' + col + '"></i></span> ' + recNum_(c) + ' %';
+  return '<span style="white-space:nowrap"><span class="rec-barra"><i style="width:' + Math.max(2, c) + '%;background:' + col + '"></i></span> ' + recNum_(c) + '&nbsp;%</span>';
 }
 
 // ── Informe de un móvil ──
@@ -2657,10 +2657,10 @@ function recTiposHtml_() {
 
 function recGeoHtml_() {
   const gs = recDet.geocercas || [];
-  return '<div class="tabla-wrap"><table class="rec-t"><thead><tr><th>Geocerca</th><th>Zona</th><th>Límite</th><th class="n">Tiempo dentro</th><th class="n">Vel. prom.</th><th class="n">Vel. máx.</th><th>Cumplimiento</th><th class="n">Excesos</th></tr></thead><tbody>' +
+  return '<div class="tabla-wrap"><table class="rec-t"><thead><tr><th>Geocerca</th><th>Sector</th><th>Límite</th><th class="n">Tiempo dentro</th><th class="n">Vel. prom.</th><th class="n">Vel. máx.</th><th>Cumplimiento</th><th class="n">Excesos</th></tr></thead><tbody>' +
     gs.map(function(g) {
       const c = g.seg ? Math.round((g.seg - g.segExceso) / g.seg * 1000) / 10 : (g.excesos ? 0 : 100);
-      return '<tr><td>' + exEsc(g.nombre) + '</td><td>' + exEsc(g.zona) + '</td>' +
+      return '<tr><td>' + exEsc(g.nombre) + '</td><td>' + exEsc(g.sector || g.zona || '—') + (g.zona && g.sector ? '<div class="rec-sub">Zona ' + exEsc(g.zona) + '</div>' : '') + '</td>' +
         '<td><span class="mlp-lim" style="background:' + mlpColor_(g.lim) + '">' + g.lim + '</span></td>' +
         '<td class="n">' + recDur_(g.seg) + '</td><td class="n">' + g.velProm + ' km/h</td>' +
         '<td class="n"' + (g.velMax > g.lim ? ' style="color:var(--danger-fg);font-weight:700"' : '') + '>' + g.velMax + ' km/h</td>' +
