@@ -2825,7 +2825,7 @@ function recLeyenda_() {
     el.innerHTML = ['ok', 'leve', 'grave', 'gravisima', 'x'].map(function(k) {
       const sw = k === 'x' ? 'background:repeating-linear-gradient(90deg,#8a9096 0 2px,transparent 2px 6px);height:3px;align-self:center' : 'background:' + REC_COL[k];
       return '<span><i style="' + sw + '"></i>' + REC_SEV_TXT[k] + (k === 'x' ? ' (no se juzga)' : '') + '</span>';
-    }).join('') + '<span><i style="background:transparent;border:1.5px solid #9D174D;opacity:.8"></i>Geocerca MLP</span>' +
+    }).join('') + '<span><i style="background:transparent;border:1.5px solid #6b7280;opacity:.8"></i>Geocerca MLP (color según su límite)</span>' +
       '<span style="margin-left:auto">● exceso · ◉ inicio / fin · acerca para ver cada punto GPS</span>';
   }
 }
