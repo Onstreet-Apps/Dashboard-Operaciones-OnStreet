@@ -20,52 +20,83 @@
 <style>
 /* fondo de mapa en tono gris claro */
 #mapLeaflet .leaflet-tile-pane,#gpsMapLeaflet .leaflet-tile-pane{filter:grayscale(1) brightness(1.08) contrast(.9)}
-/* ── Recorridos MLP (informe diario de tracks) ───────────────────────── */
+/* ── Recorridos MLP (informe diario de ruta) ─────────────────────────── */
 .mlp-item{display:flex;justify-content:space-between;gap:10px;padding:9px 6px;border-bottom:1px solid var(--border);cursor:pointer;border-radius:6px}
-.mlp-item:hover,.mlp-item.sel{background:var(--surface-2,rgba(0,0,0,.04))}
-.mlp-item .t{font-weight:600;font-size:13.5px}
-.mlp-item .s{font-size:12px;color:var(--text-3);margin-top:2px}
-.mlp-item .v{text-align:right;white-space:nowrap}
-.mlp-item .v b{color:var(--danger-fg,#A32D2D);font-size:15px}
-.mlp-item .v span{display:block;font-size:11.5px;color:var(--text-3)}
 .mlp-lim{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:18px;padding:0 4px;border-radius:9px;font-size:11px;font-weight:700;color:#fff}
 .mlp-leyenda{display:flex;flex-wrap:wrap;gap:6px 12px;padding:8px 12px;font-size:11.5px;color:var(--text-2)}
 .mlp-leyenda i{display:inline-block;width:14px;height:8px;border-radius:2px;margin-right:4px;vertical-align:middle}
-.mlp-tabla{width:100%;border-collapse:collapse;font-size:13px}
-.mlp-tabla th{text-align:left;font-weight:600;color:var(--text-3);font-size:12px;padding:6px 8px;border-bottom:1px solid var(--border)}
-.mlp-tabla td{padding:6px 8px;border-bottom:1px solid var(--border)}
-.mlp-tabla td.n,.mlp-tabla th.n{text-align:right;font-variant-numeric:tabular-nums}
-.rec-cab{margin-bottom:14px;padding:18px 22px 14px;border-top-color:#9D174D}
-.rec-cab .marca b{color:#9D174D}
-.rec-cab h1{margin:4px 0 6px;font-size:clamp(20px,2.6vw,28px)}
-.rec-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:14px;align-items:stretch;margin-top:14px}
-@media(max-width:900px){.rec-grid{grid-template-columns:1fr}}
-.rec-mapa{height:540px}
-.rec-exc-panel{display:flex;flex-direction:column;min-height:0}
-.rec-exc-lista{overflow-y:auto;max-height:540px;margin:0 -4px}
-.rec-sec{margin-top:14px}
-.rec-tabla tbody tr{cursor:pointer}
-.rec-tabla tbody tr:hover{background:var(--surface-2)}
+#recDoc{background:var(--surface);border:0.5px solid var(--border);border-radius:12px;padding:22px 26px 26px}
+@media(max-width:760px){#recDoc{padding:16px 12px}}
+.rec-marca{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--text-2);padding-bottom:10px;border-bottom:3px solid #E8521A;margin-bottom:16px}
+.rec-marca b{color:#E8521A;font-weight:800}
+.rec-sobre{color:#E8521A;font-weight:700;font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+#recCab h1{font-size:clamp(20px,2.6vw,28px);line-height:1.2;font-weight:800;margin:6px 0 6px}
+#recCab .periodo{color:var(--text-2);font-size:13.5px;margin-bottom:14px}
+#recKpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:14px}
+@media(max-width:900px){#recKpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.rec-kpi{background:var(--surface-2);border-top:3px solid #E8521A;padding:12px 10px;text-align:center}
+.rec-kpi b{display:block;font-size:clamp(20px,2.4vw,28px);font-weight:800;color:#E8521A;line-height:1.15}
+.rec-kpi span{display:block;font-size:12px;color:var(--text-2);margin-top:4px;line-height:1.35}
+.rec-kpi.bueno b{color:var(--ok-fg)}
+.rec-concl{background:rgba(232,82,26,.08);border-left:5px solid #E8521A;padding:12px 16px;font-size:13.5px;line-height:1.55;margin-bottom:6px}
+.rec-sec{margin-top:22px}
+.rec-sec h2{color:#E8521A;font-size:17px;font-weight:700;margin:0 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.rec-sec h2 small{font-size:12px;color:var(--text-3);font-weight:400}
+.rec-pie{font-size:12px;color:var(--text-3);font-style:italic;margin-top:6px;line-height:1.45}
+.rec-mapa-wrap{border:0.5px solid var(--border);border-radius:8px;overflow:hidden}
+.rec-mapa{height:520px}
+.rec-t{width:100%;border-collapse:collapse;font-size:13px}
+.rec-t th{background:#E8521A;color:#fff;font-weight:600;font-size:12.5px;padding:8px;text-align:left}
+.rec-t th.n,.rec-t td.n{text-align:right;font-variant-numeric:tabular-nums}
+.rec-t td{padding:7px 8px;border-bottom:1px solid var(--border)}
+.rec-t tbody tr:nth-child(even){background:var(--surface-2)}
+.rec-t tbody tr[onclick]{cursor:pointer}
+.rec-t tbody tr[onclick]:hover,.rec-t tbody tr.sel{background:var(--info-bg)}
 .rec-fila-vacia td{color:var(--text-3)}
 .rec-sub{font-size:11.5px;color:var(--text-3);font-weight:400}
-.rec-barra{display:inline-block;width:70px;height:8px;border-radius:4px;background:var(--surface-2);vertical-align:middle;overflow:hidden}
+.rec-sev{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:6px;white-space:nowrap}
+.rec-sev-leve{background:#fef3c7;color:#854d0e}.rec-sev-grave{background:#ffedd5;color:#9a3412}.rec-sev-gravisima{background:#fee2e2;color:#991b1b}
+:root[data-theme="dark"] .rec-sev-leve{background:#3a2e05;color:#fcd34d}:root[data-theme="dark"] .rec-sev-grave{background:#3b1d0a;color:#fdba74}:root[data-theme="dark"] .rec-sev-gravisima{background:#3b0d0d;color:#fca5a5}
+.rec-barra{display:inline-block;width:64px;height:8px;border-radius:4px;background:var(--surface-2);vertical-align:middle;overflow:hidden}
 .rec-barra i{display:block;height:100%;border-radius:4px}
+.rec-tl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12.5px;margin-bottom:12px}
+.rec-tl-v{background:#E8521A;color:#fff;font-weight:600;padding:3px 9px;border-radius:12px}
+.rec-tl-p{background:var(--surface-2);color:var(--text-2);padding:3px 9px;border-radius:12px}
+.rec-tl-f{color:var(--text-3)}
+.rec-viajes{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.rec-viaje{border:0.5px solid var(--border-2);border-radius:10px;overflow:hidden;cursor:pointer;background:var(--surface)}
+.rec-viaje:hover,.rec-viaje.sel{box-shadow:0 0 0 2px #E8521A}
+.rec-mini{height:170px;background:#eceae4}
+.rec-viaje-txt{padding:10px 12px}
+.rec-viaje-tit{font-weight:700;font-size:14px}.rec-viaje-tit small{font-weight:500;color:var(--text-2);margin-left:6px}
+.rec-viaje-ruta{font-size:13px;margin:3px 0 4px}
+.rec-viaje-dat{font-size:12px;color:var(--text-2);margin-top:3px}
+.rec-zonas{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.rec-zona{margin:0;border:0.5px solid var(--border-2);border-radius:10px;overflow:hidden}
+.rec-mini-zona{height:210px}
+.rec-zona figcaption{font-size:12px;color:var(--text-2);font-style:italic;padding:8px 10px;line-height:1.45}
 .rec-perfil{position:relative;width:100%}
 .rec-perfil svg{display:block;max-width:100%}
-.rec-perfil-ley{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--text-2);margin:-4px 0 8px}
+.rec-perfil-ley{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--text-2);margin:-2px 0 8px}
 .rec-perfil-ley i{display:inline-block;width:18px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
-.rec-perfil-ley i.rayas{background:repeating-linear-gradient(90deg,var(--text-2) 0 5px,transparent 5px 8px)}
-.rec-tip{position:absolute;top:6px;pointer-events:none;background:var(--surface);border:1px solid var(--border-2);border-radius:8px;padding:6px 9px;font-size:12px;line-height:1.45;box-shadow:0 4px 14px rgba(0,0,0,.12);white-space:nowrap}
-.rec-nota{font-size:12px;color:var(--text-3);margin:14px 2px 0;line-height:1.5}
+.rec-perfil-ley i.pto{width:9px;height:9px;border-radius:50%}
+.rec-tip{position:absolute;top:6px;pointer-events:none;background:var(--surface);border:1px solid var(--border-2);border-radius:8px;padding:6px 9px;font-size:12px;line-height:1.45;box-shadow:0 4px 14px rgba(0,0,0,.12);white-space:nowrap;z-index:2}
+.rec-hall{margin:0;padding-left:20px;font-size:13.5px;line-height:1.6}
+.rec-hall li{margin-bottom:6px}
+.rec-notas h3{font-size:15px;color:#E8521A;margin:0 0 6px}
+.rec-notas ul{margin:0;padding-left:18px;font-size:11.5px;color:var(--text-3);line-height:1.55}
 @media print{
   body.rec-imprimiendo *{visibility:hidden}
   body.rec-imprimiendo #recDoc,body.rec-imprimiendo #recDoc *{visibility:visible}
-  body.rec-imprimiendo #recDoc{position:absolute;left:0;top:0;width:100%;background:#fff}
+  body.rec-imprimiendo #recDoc{position:absolute;left:0;top:0;width:100%;border:0;padding:0;background:#fff;
+    --text:#1a1a1a;--text-2:#5f5e5a;--text-3:#888780;--surface:#fff;--surface-2:#f4f2ee;--border:rgba(0,0,0,.1);--border-2:rgba(0,0,0,.18);--ok-fg:#0F6E56;--danger-fg:#A32D2D;color:#1a1a1a}
   body.rec-imprimiendo #recDoc,body.rec-imprimiendo #recDoc *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  body.rec-imprimiendo .rec-mapa{height:430px}
-  body.rec-imprimiendo .rec-grid{grid-template-columns:1fr}
-  body.rec-imprimiendo .rec-exc-lista{max-height:none;overflow:visible}
-  body.rec-imprimiendo .rec-sec,body.rec-imprimiendo .kpi-grid{break-inside:avoid}
+  body.rec-imprimiendo #recKpis{grid-template-columns:repeat(5,minmax(0,1fr))}
+  body.rec-imprimiendo .rec-mapa{height:420px}
+  body.rec-imprimiendo .rec-viajes{grid-template-columns:repeat(3,minmax(0,1fr))}
+  body.rec-imprimiendo .rec-zonas{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.rec-imprimiendo .rec-viaje,body.rec-imprimiendo .rec-zona,body.rec-imprimiendo .rec-t tr,body.rec-imprimiendo .rec-perfil{break-inside:avoid}
+  body.rec-imprimiendo .rec-sec h2{break-after:avoid}
   body.rec-imprimiendo .leaflet-control-container{display:none}
 }
 /* ── Excesos MLP en la bandeja ── */
@@ -1941,7 +1972,7 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
         <input type="date" id="recFecha" onchange="recCargarFlota()" title="Día del informe" />
         <select id="recMovil" onchange="recElegirMovil(this.value)" style="flex:1;min-width:220px"><option value="">Resumen de la flota MLP</option></select>
         <span class="ex-vista" id="recModo" title="Color del recorrido en el mapa">
-          <button type="button" class="active" data-m="cumpl" onclick="recModo('cumpl')">Cumplimiento</button>
+          <button type="button" class="active" data-m="sev" onclick="recModo('sev')">Severidad</button>
           <button type="button" data-m="vel" onclick="recModo('vel')">Velocidad</button>
         </span>
         <button class="btn-refresh" id="recBtnRecargar" onclick="recRecargar()">Recargar</button>
@@ -1950,8 +1981,8 @@ th.fp-mes-actual,td.fp-mes-actual{background:var(--info-bg)}
     </div>
     <div class="panel" id="recAviso" style="display:none;margin-bottom:14px"></div>
     <div id="recDoc">
-      <div class="rec-cab inf-doc" id="recCab"></div>
-      <div class="kpi-grid" id="recKpis"></div>
+      <div id="recCab"></div>
+      <div id="recKpis"></div>
       <div id="recCuerpo"></div>
     </div>
     </div>
@@ -2209,20 +2240,26 @@ function switchTab(ev,name){
 }
 
 // ============================================================================
-// RECORRIDOS MLP — informe diario de los tracks de Minera Los Pelambres
+// RECORRIDOS MLP — informe diario de ruta de Minera Los Pelambres
 // ============================================================================
-// El backend (getRecorridosMLP) trae de Orvis todas las posiciones del día y
-// mide cada punto contra las geocercas MLP. Acá se dibuja:
-//   · resumen de la flota MLP del día (sin móvil elegido)
-//   · por móvil: mapa de calor del recorrido (modo Cumplimiento o Velocidad),
-//     perfil de velocidad contra el máximo de operación, excesos y tabla por geocerca.
-// Los excesos MLP en tiempo real siguen llegando como alerta (pop-up) y a la bandeja de Excesos.
+// El backend (getRecorridosMLP) trae de Orvis todas las posiciones del día y a
+// cada punto le asigna un límite: el de la geocerca MLP o, fuera de ellas, el
+// legal estimado con OpenStreetMap (poblado 50, rural 100, señalizado…).
+// Acá se arma el informe (mismo formato que el informe de ruta de Gerencia de
+// Operaciones): indicadores, conclusión, mapa de calor, viajes con mapas chicos,
+// perfil de velocidad, excesos con severidad, zonas con excesos, resumen por
+// tipo de tramo, geocercas, reglas y hallazgos. Imprimible a PDF.
+// Los excesos MLP en tiempo real siguen llegando como alerta (pop-up) y a la bandeja.
 let exSeccionActual = 'general';
-let recFlota = null, recDet = null, recCargando = 0, recModoAct = 'cumpl', recExcSel = -1;
-let recMapa = null, recCapaGeo = null, recCapaTrack = null, recCapaPtos = null, recCapaExc = null, recMarcaHover = null, recPedidoFlota = 0, recPedidoMovil = 0;
+let recFlota = null, recDet = null, recCargando = 0, recModoAct = 'sev', recExcSel = -1, recViajeSel = 0;
+let recMapa = null, recCapaGeo = null, recCapaTrack = null, recCapaPtos = null, recCapaExc = null, recMarcaHover = null;
+let recMinis = [], recPedidoFlota = 0, recPedidoMovil = 0, recFlotaVueltas = 0;
 const REC_GAP_SEG = 300;
-const REC_COL = { ok: '#0aac23', cerca: '#fbb315', exceso: '#dc3c3d', fuera: '#8a8f98' };
-const REC_EST_TXT = { ok: 'Bajo el límite', cerca: 'A 3 km/h o menos del límite', exceso: 'Sobre el límite', fuera: 'Fuera de geocercas MLP' };
+// Severidad (Ley de Tránsito) — paleta de estados: verde / amarillo / naranjo / rojo + gris sin dato.
+const REC_COL = { ok: '#0aac23', leve: '#fbb315', grave: '#f18a59', gravisima: '#dc3c3d', x: '#9aa0a6' };
+const REC_SEV_TXT = { ok: 'Bajo el límite', leve: 'Leve (hasta +10)', grave: 'Grave (+11 a +20)', gravisima: 'Gravísima (sobre +20)', x: 'Sin límite identificado' };
+const REC_SEV_CORTO = { leve: 'Leve', grave: 'Grave', gravisima: 'Gravísima' };
+const REC_FUENTE_TXT = { g: 'geocerca MLP', u: 'poblado (estimado)', r: 'rural (legal)', a: 'autopista', c: 'convivencia', s: 'señalizado', x: 'sin dato' };
 // Modo Velocidad: un solo tono (azul), claro → oscuro según km/h.
 const REC_RAMPA = [[0, '#b6d5f8'], [20, '#84b9f3'], [35, '#519ced'], [50, '#257de0'], [65, '#1b64be'], [80, '#0f4a96'], [95, '#0e3d7e']];
 
@@ -2255,18 +2292,22 @@ function recDur_(s) {
   s = Math.round(s || 0);
   if (s < 60) return s + ' s';
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
-  return h ? h + ' h ' + String(m).padStart(2, '0') + ' min' : m + ' min' + (s % 60 && m < 10 ? ' ' + (s % 60) + ' s' : '');
+  return h ? h + ' h ' + String(m).padStart(2, '0') : m + ' min';
 }
 function recHora_(iso) { return iso ? iso.slice(11, 16) : ''; }
-function recHoraT_(t) { // segundos UTC → HH:MM:SS en Chile
-  return new Date(t * 1000).toLocaleTimeString('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+function recHoraT_(t, seg) {
+  const s = new Date(t * 1000).toLocaleTimeString('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  return seg ? s : s.slice(0, 5);
 }
 function recFechaLarga_(f) {
   const d = new Date(f + 'T12:00:00');
-  const s = d.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  return s.charAt(0).toUpperCase() + s.slice(1);
+  return d.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
+function recNum_(n) { return String(n == null ? '—' : n).replace('.', ','); }
 function recColorVel_(v) { let c = REC_RAMPA[0][1]; REC_RAMPA.forEach(function(r) { if (v >= r[0]) c = r[1]; }); return c; }
+function recSev_(exc) { return exc == null ? 'x' : exc <= 0 ? 'ok' : exc <= 10 ? 'leve' : exc <= 20 ? 'grave' : 'gravisima'; }
+function recSevPunto_(p) { return p[5] == null ? 'x' : recSev_(p[3] - p[5]); }
+function recChipSev_(sev, txt) { return '<span class="rec-sev rec-sev-' + sev + '">' + exEsc(txt || REC_SEV_CORTO[sev] || '') + '</span>'; }
 
 function recLlamar_(params) {
   return new Promise(function(resolve, reject) {
@@ -2279,7 +2320,7 @@ function recIniciar_() {
   const f = document.getElementById('recFecha');
   if (!f.value) { f.value = getTodayISO(); f.max = getTodayISO(); }
   if (!recFlota && !recCargando) recCargarFlota();
-  else if (recMapa) recMapa.invalidateSize();
+  else { if (recMapa) recMapa.invalidateSize(); recMinis.forEach(function(m) { m.invalidateSize(); }); }
 }
 
 function recBotones_(ocupado) {
@@ -2293,14 +2334,14 @@ function recError_(msg) {
   a.innerHTML = '<span style="color:var(--danger-fg)">' + exEsc(msg) + '</span>';
 }
 
-// Cambió la fecha o se pidió recargar: resumen de la flota y, si hay móvil elegido, su recorrido.
-function recCargarFlota() {
+// Cambió la fecha o se pidió recargar: resumen de la flota y, si hay móvil elegido, su informe.
+function recCargarFlota(continuar) {
   const fecha = document.getElementById('recFecha').value || getTodayISO();
-  const pedido = ++recPedidoFlota;
-  recFlota = null;
+  const pedido = continuar ? recPedidoFlota : ++recPedidoFlota;
+  if (!continuar) { recFlota = null; recFlotaVueltas = 0; }
   recCargando++; recBotones_(true);
   document.getElementById('recAviso').style.display = 'none';
-  if (!document.getElementById('recMovil').value) recPintarCargando_('Consultando en Orvis los recorridos de todos los móviles MLP del día… la primera vez puede tardar hasta un minuto.');
+  if (!continuar && !document.getElementById('recMovil').value) recPintarCargando_('Consultando en Orvis los recorridos de todos los móviles MLP del día… la primera vez puede tardar algunos minutos.');
   recLlamar_({ token: sessionToken || null, fecha: fecha })
     .then(function(d) {
       if (pedido !== recPedidoFlota) return;
@@ -2309,11 +2350,13 @@ function recCargarFlota() {
       recFlota = d;
       recPoblarMoviles_();
       if (!document.getElementById('recMovil').value) recRender_();
+      // El servidor corta a los 4,5 min: lo que falte se pide de nuevo (lo hecho sale de la caché).
+      if (d.incompleto && recFlotaVueltas++ < 6) setTimeout(function() { if (pedido === recPedidoFlota) recCargarFlota(true); }, 500);
     })
     .catch(function(err) { if (pedido === recPedidoFlota) recError_('No se pudo cargar el resumen MLP: ' + (err && err.message || err)); })
     .then(function() { recCargando--; if (!recCargando) recBotones_(false); });
   const pat = document.getElementById('recMovil').value;
-  if (pat) recCargarMovil_(pat);
+  if (pat && !continuar) recCargarMovil_(pat);
 }
 
 function recRecargar() { recCargarFlota(); }
@@ -2323,19 +2366,16 @@ function recPoblarMoviles_() {
   const flota = (recFlota && recFlota.flota) || [];
   sel.innerHTML = '<option value="">Resumen de la flota MLP (' + flota.length + ' patentes)</option>' + flota.map(function(m) {
     const r = m.resumen || {};
-    const extra = m.sinUnidad ? ' · no está en Orvis' : !r.puntos ? ' · sin recorrido' : r.excesos ? ' · ' + r.excesos + (r.excesos === 1 ? ' exceso' : ' excesos') : '';
+    const extra = m.pendiente ? ' · calculando…' : m.sinUnidad ? ' · no está en Orvis' : !r.puntos ? ' · sin recorrido' : r.excesos ? ' · ' + r.excesos + (r.excesos === 1 ? ' exceso' : ' excesos') : '';
     return '<option value="' + exEsc(m.patente) + '">' + exEsc([m.movil, m.patente, m.conductor].filter(Boolean).join(' · ') + extra) + '</option>';
   }).join('');
   if (prev && flota.some(function(m) { return m.patente === prev; })) sel.value = prev;
-  else if (prev) { // patente que no está en la flota de hoy: se mantiene igual
-    sel.insertAdjacentHTML('beforeend', '<option value="' + exEsc(prev) + '">' + exEsc(prev) + '</option>');
-    sel.value = prev;
-  }
+  else if (prev) { sel.insertAdjacentHTML('beforeend', '<option value="' + exEsc(prev) + '">' + exEsc(prev) + '</option>'); sel.value = prev; }
 }
 
 function recElegirMovil(pat) {
   document.getElementById('recMovil').value = pat || '';
-  recExcSel = -1;
+  recExcSel = -1; recViajeSel = 0;
   if (!pat) { recPedidoMovil++; recDet = null; recRender_(); return; }
   recCargarMovil_(pat);
 }
@@ -2346,7 +2386,7 @@ function recCargarMovil_(pat) {
   recDet = null;
   recCargando++; recBotones_(true);
   document.getElementById('recAviso').style.display = 'none';
-  recPintarCargando_('Cargando el recorrido de ' + pat + ' desde Orvis…');
+  recPintarCargando_('Armando el informe de ' + pat + ' con las posiciones de Orvis…');
   recLlamar_({ token: sessionToken || null, fecha: fecha, patente: pat })
     .then(function(d) {
       if (pedido !== recPedidoMovil) return;
@@ -2360,32 +2400,29 @@ function recCargarMovil_(pat) {
 }
 
 function recPintarCargando_(txt) {
+  recDestruirMapas_();
+  document.getElementById('recCab').innerHTML = '';
   document.getElementById('recKpis').innerHTML = '';
   document.getElementById('recCuerpo').innerHTML = '<div class="panel empty-msg" style="padding:32px;text-align:center;color:var(--text-3)">' + exEsc(txt) + '</div>';
-  recDestruirMapa_();
 }
 
 function recModo(m) {
-  recModoAct = m === 'vel' ? 'vel' : 'cumpl';
+  recModoAct = m === 'vel' ? 'vel' : 'sev';
   document.querySelectorAll('#recModo button').forEach(function(b) { b.classList.toggle('active', b.dataset.m === recModoAct); });
-  if (recDet) { recDibujarTrack_(); recLeyenda_(); }
+  if (recDet && recMapa) { recDibujarTrack_(recMapa, recCapaTrack, recCapaPtos, recCapaExc, recDet.puntos, true); recLeyenda_(); }
 }
 
-function recCabecera_(sub) {
-  const fecha = document.getElementById('recFecha').value || getTodayISO();
+function recCabecera_(titulo, sub) {
   document.getElementById('recCab').innerHTML =
-    '<div class="marca">On Street · <b>Minera Los Pelambres</b></div>' +
-    '<h1>Informe diario de recorridos</h1>' +
-    '<div class="periodo">' + exEsc(recFechaLarga_(fecha)) + (sub ? ' · ' + exEsc(sub) : '') +
-    (recFlota && recFlota.esHoy || recDet && recDet.esHoy ? ' · <i>día en curso, datos hasta ahora</i>' : '') + '</div>';
+    '<div class="rec-marca"><span><b>On</b>Street · Minera Los Pelambres</span><span>Gerencia de Operaciones · Informe de ruta diaria</span></div>' +
+    '<div class="rec-sobre">Gerencia de Operaciones · Análisis GPS</div>' +
+    '<h1>' + exEsc(titulo) + '</h1>' +
+    '<div class="periodo">' + exEsc(sub) + '</div>';
 }
 
-function recKpi_(clase, etiqueta, valor, sub) {
-  return '<div class="kpi ' + clase + '"><div class="kpi-label">' + exEsc(etiqueta) + '</div><div class="kpi-val">' + valor +
-    '</div><div class="kpi-sub">' + exEsc(sub || '') + '</div></div>';
+function recKpi_(clase, valor, etiqueta) {
+  return '<div class="rec-kpi ' + clase + '"><b>' + valor + '</b><span>' + etiqueta + '</span></div>';
 }
-function recCumplClase_(c) { return c == null ? 'info' : c >= 99 ? 'ok' : c >= 95 ? 'warn' : 'danger'; }
-function recCumplTxt_(c) { return c == null ? '—' : String(c).replace('.', ',') + ' %'; }
 
 function recRender_() {
   if (recDet) recRenderMovil_();
@@ -2394,181 +2431,293 @@ function recRender_() {
 
 // ── Resumen de la flota ──
 function recRenderFlota_() {
-  recDestruirMapa_();
+  recDestruirMapas_();
+  const fecha = document.getElementById('recFecha').value || getTodayISO();
   const flota = recFlota.flota || [];
   const con = flota.filter(function(m) { return m.resumen && m.resumen.puntos; });
   const sum = function(k) { return con.reduce(function(a, m) { return a + (m.resumen[k] || 0); }, 0); };
-  const segGeo = sum('segGeo'), segExc = sum('segExceso');
-  const cumpl = segGeo ? Math.round((segGeo - segExc) / segGeo * 1000) / 10 : null;
-  const nExc = sum('excesos');
-  const mayor = con.reduce(function(a, m) { const e = m.resumen.mayorExceso; return e && (!a || e.exc > a.e.exc) ? { e: e, m: m } : a; }, null);
-  recCabecera_('Resumen de la flota');
+  const pend = flota.filter(function(m) { return m.pendiente; }).length;
+  recCabecera_('Recorridos del día de la flota MLP: velocidad frente al límite de cada tramo',
+    'Minera Los Pelambres · ' + recFechaLarga_(fecha) + (recFlota.esHoy ? ' · día en curso, datos hasta ahora' : ''));
   document.getElementById('recKpis').innerHTML =
-    recKpi_(recCumplClase_(cumpl), 'Cumplimiento de la flota', recCumplTxt_(cumpl), 'del tiempo dentro de geocercas MLP en el límite o bajo él') +
-    recKpi_(nExc ? 'danger' : 'ok', 'Excesos', nExc, mayor ? 'mayor: +' + mayor.e.exc + ' km/h · ' + (mayor.m.movil || mayor.m.patente) : 'ningún móvil sobre el límite') +
-    recKpi_('info', 'Móviles con recorrido', con.length + ' / ' + flota.length, 'patentes MLP en Flota') +
-    recKpi_('info', 'Kilómetros', Math.round(sum('km')).toLocaleString('es-CL'), recDur_(sum('segMov')) + ' en movimiento');
+    recKpi_('', con.length + ' / ' + flota.length, 'móviles con<br>recorrido') +
+    recKpi_('', Math.round(sum('km')).toLocaleString('es-CL') + ' km', 'recorridos<br>en total') +
+    recKpi_('', sum('viajes'), 'viajes') +
+    recKpi_(sum('excesos') ? 'malo' : 'bueno', sum('excesos'), 'pasadas con exceso<br>(' + sum('gravisima') + ' gravísimas · ' + sum('grave') + ' graves · ' + sum('leve') + ' leves)') +
+    recKpi_(sum('excesosGeo') ? 'malo' : 'bueno', sum('excesosGeo'), 'de ellas dentro de<br>geocercas MLP');
   const filas = flota.slice().sort(function(a, b) {
     const ra = a.resumen || {}, rb = b.resumen || {};
-    return (rb.excesos || 0) - (ra.excesos || 0) || (rb.puntos ? 1 : 0) - (ra.puntos ? 1 : 0) ||
+    return (rb.gravisima || 0) - (ra.gravisima || 0) || (rb.excesos || 0) - (ra.excesos || 0) || (rb.puntos ? 1 : 0) - (ra.puntos ? 1 : 0) ||
       (a.movil || 'zz').localeCompare(b.movil || 'zz', 'es', { numeric: true });
   });
   const errores = flota.filter(function(m) { return m.error; }).length;
   document.getElementById('recCuerpo').innerHTML =
-    '<div class="panel"><h2 style="display:flex;justify-content:space-between;align-items:baseline">Móviles del día' +
-    '<span style="font-size:12px;color:var(--text-3);font-weight:400">Haz clic en un móvil para ver su recorrido</span></h2>' +
+    (pend ? '<div class="rec-concl" style="background:var(--info-bg)">Calculando ' + pend + ' móvil(es) más… la tabla se completa sola.</div>' : '') +
+    '<div class="rec-sec"><h2>Móviles del día <small>Haz clic en un móvil para abrir su informe</small></h2>' +
     (errores ? '<div class="ex-aviso" style="background:var(--warn-bg);color:var(--warn-fg)">' + errores + ' patente(s) no se pudieron consultar en Orvis. Usa «Recargar» para reintentar.</div>' : '') +
-    '<div class="tabla-wrap"><table class="mlp-tabla rec-tabla"><thead><tr><th>Móvil</th><th>Conductor</th><th>Horario</th><th class="n">Km</th><th class="n">En movimiento</th><th class="n">Vel. máx.</th><th>Cumplimiento</th><th class="n">Excesos</th><th class="n">Mayor exceso</th></tr></thead><tbody>' +
+    '<div class="tabla-wrap"><table class="rec-t rec-tabla-flota"><thead><tr><th>Móvil</th><th>Conductor</th><th>Horario</th><th class="n">Km</th><th class="n">Viajes</th><th class="n">Vel. máx.</th><th>Cumplimiento</th><th>Excesos</th><th class="n">Mayor exceso</th></tr></thead><tbody>' +
     filas.map(function(m) {
       const r = m.resumen || {};
       const nombre = '<b>' + exEsc(m.movil || m.patente) + '</b>' + (m.movil ? '<div class="rec-sub">' + exEsc(m.patente) + '</div>' : '');
-      if (m.error || m.sinUnidad || !r.puntos) {
-        const txt = m.error ? 'Error al consultar Orvis' : m.sinUnidad ? 'La patente no está en Orvis' : 'Sin posiciones este día';
-        return '<tr class="rec-fila-vacia" onclick="recElegirMovil(\'' + exEsc(m.patente) + '\')"><td>' + nombre + '</td><td>' + exEsc(m.conductor) + '</td><td colspan="7" style="color:var(--text-3)">' + txt + '</td></tr>';
+      const clic = ' onclick="recElegirMovil(\'' + exEsc(m.patente) + '\')"';
+      if (m.pendiente || m.error || m.sinUnidad || !r.puntos) {
+        const txt = m.pendiente ? 'Calculando…' : m.error ? 'Error al consultar Orvis' : m.sinUnidad ? 'La patente no está en Orvis' : 'Sin posiciones este día';
+        return '<tr class="rec-fila-vacia"' + clic + '><td>' + nombre + '</td><td>' + exEsc(m.conductor) + '</td><td colspan="7">' + txt + '</td></tr>';
       }
-      const c = r.cumplimiento;
-      return '<tr onclick="recElegirMovil(\'' + exEsc(m.patente) + '\')"><td>' + nombre + '</td><td>' + exEsc(m.conductor) + '</td>' +
+      const sevs = ['gravisima', 'grave', 'leve'].filter(function(s) { return r[s]; }).map(function(s) { return recChipSev_(s, r[s] + ' ' + REC_SEV_CORTO[s].toLowerCase()); }).join(' ');
+      return '<tr' + clic + '><td>' + nombre + '</td><td>' + exEsc(m.conductor) + '</td>' +
         '<td>' + exEsc(recHora_(r.primero) + '–' + recHora_(r.ultimo)) + '</td>' +
-        '<td class="n">' + String(r.km).replace('.', ',') + '</td><td class="n">' + recDur_(r.segMov) + '</td><td class="n">' + r.velMax + ' km/h</td>' +
-        '<td>' + recBarraCumpl_(c) + '</td>' +
-        '<td class="n">' + (r.excesos ? '<b style="color:var(--danger-fg)">' + r.excesos + '</b>' : '0') + '</td>' +
-        '<td class="n">' + (r.mayorExceso ? '<b style="color:var(--danger-fg)">+' + r.mayorExceso.exc + ' km/h</b><div class="rec-sub">' + r.mayorExceso.velMax + ' en zona ' + r.mayorExceso.maxOp + '</div>' : '—') + '</td></tr>';
+        '<td class="n">' + recNum_(r.km) + '</td><td class="n">' + (r.viajes || 0) + '</td><td class="n">' + r.velMax + ' km/h</td>' +
+        '<td>' + recBarraCumpl_(r.cumplimiento) + '</td>' +
+        '<td>' + (sevs || '<span style="color:var(--ok-fg)">Sin excesos</span>') + '</td>' +
+        '<td class="n">' + (r.mayorExceso ? '<b>' + r.mayorExceso.velMax + ' km/h</b><div class="rec-sub">límite ' + r.mayorExceso.lim + ' · ' + exEsc(r.mayorExceso.lugar || '') + '</div>' : '—') + '</td></tr>';
     }).join('') + '</tbody></table></div></div>' +
-    recNotaMetodo_();
+    recReglasHtml_();
 }
 
 function recBarraCumpl_(c) {
-  if (c == null) return '<span style="color:var(--text-3)">sin paso por geocercas</span>';
-  const col = c >= 99 ? REC_COL.ok : c >= 95 ? REC_COL.cerca : REC_COL.exceso;
-  return '<span class="rec-barra"><i style="width:' + Math.max(2, c) + '%;background:' + col + '"></i></span> ' + recCumplTxt_(c);
+  if (c == null) return '<span style="color:var(--text-3)">—</span>';
+  const col = c >= 99 ? REC_COL.ok : c >= 95 ? REC_COL.leve : REC_COL.gravisima;
+  return '<span class="rec-barra"><i style="width:' + Math.max(2, c) + '%;background:' + col + '"></i></span> ' + recNum_(c) + ' %';
 }
 
-function recNotaMetodo_() {
-  return '<div class="rec-nota">Cómo se mide: posiciones de Orvis de todo el día medidas contra las geocercas de velocidad MLP. ' +
-    'El máximo es el límite de cada geocerca (zona 30 → 30 km/h), sin tolerancia; «cerca del límite» = a 3 km/h o menos de él. ' +
-    '<b>Cumplimiento</b> = porcentaje del tiempo dentro de geocercas MLP en que el móvil iba en el límite o por debajo. ' +
-    'Un exceso son puntos seguidos sobre el límite en la misma geocerca (cortes de más de 2 min = otro exceso).</div>';
-}
-
-// ── Detalle de un móvil ──
-function recEstado_(p, geoPorId) {
-  const g = p[4] && geoPorId[p[4]];
-  if (!g) return 'fuera';
-  if (p[3] > g.maxOp) return 'exceso';
-  if (p[3] >= g.maxOp - 3) return 'cerca';
-  return 'ok';
-}
-
+// ── Informe de un móvil ──
 function recRenderMovil_() {
+  recDestruirMapas_();
   const d = recDet, r = d.resumen || {};
+  const fecha = d.fecha || document.getElementById('recFecha').value;
   d.geoPorId = {};
   (d.geocercas || []).forEach(function(g) { d.geoPorId[g.id] = g; });
-  recCabecera_([d.movil, d.patente, d.conductor].filter(Boolean).join(' · '));
-  const mayor = r.mayorExceso;
-  document.getElementById('recKpis').innerHTML =
-    recKpi_(recCumplClase_(r.cumplimiento), 'Cumplimiento', recCumplTxt_(r.cumplimiento), r.segGeo ? recDur_(r.segGeo) + ' dentro de geocercas MLP' : 'no pasó por geocercas MLP') +
-    recKpi_(r.excesos ? 'danger' : 'ok', 'Excesos', r.excesos || 0, mayor ? 'mayor: ' + mayor.velMax + ' km/h en zona ' + mayor.maxOp + ' (+' + mayor.exc + ')' : 'siempre en el límite o por debajo') +
-    recKpi_(r.segCerca ? 'warn' : 'info', 'Cerca del límite', recDur_(r.segCerca), 'a 3 km/h o menos del límite') +
-    recKpi_('info', 'Recorrido', String(r.km || 0).replace('.', ',') + ' km', (r.puntos ? recHora_(r.primero) + '–' + recHora_(r.ultimo) + ' · ' : '') + recDur_(r.segMov) + ' en movimiento · máx. ' + (r.velMax || 0) + ' km/h');
+  const nombre = d.movil || d.patente;
+  recCabecera_('Ruta del día del móvil ' + nombre + ': velocidad frente al límite de cada tramo',
+    [d.movil ? d.patente : '', d.conductor, recFechaLarga_(fecha) + (r.puntos ? ', ' + recHora_(r.primero) + ' a ' + recHora_(r.ultimo) : '')].filter(Boolean).join(' · ') +
+    (d.esHoy ? ' · día en curso' : ''));
 
   const cuerpo = document.getElementById('recCuerpo');
   if (d.sinUnidad || !(d.puntos || []).length) {
+    document.getElementById('recKpis').innerHTML = '';
     cuerpo.innerHTML = '<div class="panel empty-msg" style="padding:32px;text-align:center;color:var(--text-3)">' +
       (d.sinUnidad ? 'La patente ' + exEsc(d.patente) + ' no aparece en Orvis: revisa que el nombre de la unidad tenga la patente.' : 'Orvis no tiene posiciones de este móvil en el día elegido.') + '</div>';
-    recDestruirMapa_();
     return;
   }
+  const sevTxt = ['gravisima', 'grave', 'leve'].filter(function(s) { return r[s]; }).map(function(s) { return r[s] + ' ' + (s === 'gravisima' ? 'gravísima' : s) + (r[s] > 1 ? 's' : ''); }).join(' · ');
+  document.getElementById('recKpis').innerHTML =
+    recKpi_('', recNum_(r.km) + ' km', 'recorridos<br>' + (d.esHoy ? 'hasta las ' + recHora_(r.ultimo) : 'en ' + r.viajes + (r.viajes === 1 ? ' viaje' : ' viajes'))) +
+    recKpi_('', r.velMax + ' km/h', 'velocidad máxima<br>(' + exEsc((r.velMaxLugar || '').split(' · ')[0] || '—') + (r.velMaxLim != null ? ', límite ' + r.velMaxLim : '') + ')') +
+    recKpi_(r.lecturasSobre ? 'malo' : 'bueno', r.lecturasSobre, 'lecturas GPS<br>sobre el límite') +
+    recKpi_(r.excesos ? 'malo' : 'bueno', r.excesos, 'pasadas con exceso<br>' + (sevTxt ? '(' + sevTxt + ')' : '(ninguna)')) +
+    recKpi_('', r.paradaMax ? recDur_(r.paradaMax.durSeg) : '—', r.paradaMax ? 'detención en<br>' + exEsc(r.paradaMax.lugar || 'ruta') : 'sin detenciones<br>largas');
+
+  const zonas = recZonas_();
+  let n = 0;
+  const h = function(t) { n++; return '<h2>' + n + '. ' + t + '</h2>'; };
   cuerpo.innerHTML =
-    '<div class="rec-grid">' +
-      '<div class="panel" style="padding:0;overflow:hidden"><div id="recMapa" class="rec-mapa"></div><div class="mlp-leyenda" id="recLeyenda"></div></div>' +
-      '<div class="panel rec-exc-panel"><h2 style="display:flex;justify-content:space-between;align-items:baseline">Excesos del día <span style="font-size:12px;color:var(--text-3);font-weight:400">' + (d.excesos || []).length + '</span></h2><div id="recExcesos"></div></div>' +
-    '</div>' +
-    '<div class="panel rec-sec"><h2>Perfil de velocidad</h2>' +
-      '<div class="rec-perfil-ley"><span><i style="background:#2370cd"></i>Velocidad</span><span><i class="rayas"></i>Límite de la geocerca</span><span><i style="background:' + REC_COL.exceso + '"></i>Sobre el límite</span></div>' +
+    '<div class="rec-concl"><b>Conclusión.</b> ' + recConclusion_(zonas) + '</div>' +
+    (r.osmError ? '<div class="ex-aviso" style="background:var(--warn-bg);color:var(--warn-fg)">No se pudieron leer los límites fuera de las geocercas (' + exEsc(r.osmError) + '): esos tramos salen como «sin límite identificado».</div>' : '') +
+    '<div class="rec-sec">' + h('Recorrido del día y mapa de calor') +
+      '<div class="rec-mapa-wrap"><div id="recMapa" class="rec-mapa"></div><div class="mlp-leyenda" id="recLeyenda"></div></div>' +
+      '<div class="rec-pie">Ruta coloreada por severidad (verde: bajo el límite · amarillo: leve hasta +10 km/h · naranjo: grave +11 a +20 · rojo: gravísima sobre +20; gris: sin límite identificado). ' +
+      'El halo marca los puntos donde la velocidad llegó al 80 % del límite o más.</div></div>' +
+    '<div class="rec-sec">' + h('Viajes del día') + recViajesHtml_() + '</div>' +
+    '<div class="rec-sec">' + h('Perfil de velocidad frente al límite') +
+      '<div class="rec-perfil-ley"><span><i style="background:#3f4346"></i>Límite aplicado en cada punto</span><span><i style="background:#9bbfe6"></i>Velocidad registrada</span>' +
+      ['leve', 'grave', 'gravisima'].map(function(s) { return '<span><i class="pto" style="background:' + REC_COL[s] + '"></i>' + REC_SEV_CORTO[s] + '</span>'; }).join('') +
+      '<span><i style="background:var(--surface-2);height:10px"></i>Detención</span></div>' +
       '<div id="recPerfil" class="rec-perfil"></div></div>' +
-    '<div class="panel rec-sec"><h2>Por geocerca</h2><div id="recGeo"></div></div>' +
-    recNotaMetodo_();
-  recRenderExcesos_();
-  recRenderGeo_();
+    '<div class="rec-sec">' + h('Detalle de los excesos') + recExcesosHtml_() + '</div>' +
+    (zonas.length ? '<div class="rec-sec">' + h('Zonas con excesos') + '<div class="rec-zonas">' + zonas.map(function(z, i) {
+      return '<figure class="rec-zona"><div class="rec-mini rec-mini-zona" id="recZona' + i + '"></div><figcaption>' + exEsc(z.texto) + '</figcaption></figure>';
+    }).join('') + '</div></div>' : '') +
+    '<div class="rec-sec">' + h('Resumen por tipo de tramo') + recTiposHtml_() + '</div>' +
+    ((d.geocercas || []).length ? '<div class="rec-sec">' + h('Geocercas MLP recorridas') + recGeoHtml_() + '</div>' : '') +
+    '<div class="rec-sec">' + h('Hallazgos') + '<ul class="rec-hall">' + recHallazgos_(zonas).map(function(x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>' +
+    recReglasHtml_(++n) +
+    '<div class="rec-sec rec-notas"><h3>Notas sobre los datos</h3><ul>' +
+      (d.esHoy ? '<li>Datos hasta las ' + recHora_(r.ultimo) + '; el día sigue en curso y puede tener más registros.</li>' : '') +
+      '<li>El GPS registró un punto cada ' + (r.intervaloSeg || '—') + ' segundos (mediana); la velocidad real entre registros pudo ser algo mayor.</li>' +
+      '<li>Dentro de las geocercas MLP se usa su límite (el mismo de las alertas de Orvis). Fuera de ellas el límite se asignó automáticamente según la vía y el entorno en OpenStreetMap: en caseríos sin límite urbano señalizado se usó 50 km/h por estar en área poblada; confirmar en terreno antes de tratarlo como infracción.</li>' +
+      (r.segSinLim > 60 ? '<li>' + recDur_(r.segSinLim) + ' en movimiento sin límite identificado (lejos de vías conocidas o fuera de la zona MLP): no se juzgaron.</li>' : '') +
+      '<li>Fuente: plataforma GPS Chile (Orvis), geocercas MLP del Unificador y OpenStreetMap.</li></ul></div>';
+
   recRenderMapa_();
+  recRenderViajesMinis_();
+  zonas.forEach(function(z, i) { recMiniMapa_('recZona' + i, z.bounds, z.excesos, 15); });
   recDibujarPerfil_();
 }
 
-function recRenderExcesos_() {
-  const ex = recDet.excesos || [];
-  document.getElementById('recExcesos').innerHTML = ex.length ?
-    '<div class="rec-exc-lista">' + ex.map(function(e, i) {
-      const gps = e.satsMin != null && e.satsMin < 6 ? ' <span class="ex-badge-gps" title="Pocos satélites: la velocidad puede no ser real" style="font-size:11px;font-weight:600;color:var(--warn-fg);background:var(--warn-bg);padding:1px 6px;border-radius:6px">⚠ GPS ' + e.satsMin + ' sat.</span>' : '';
-      return '<div class="mlp-item' + (i === recExcSel ? ' sel' : '') + '" onclick="recSelExceso(' + i + ')">' +
-        '<div><div class="t"><span class="mlp-lim" style="background:' + mlpColor_(e.lim) + '">' + e.lim + '</span> ' + exEsc(e.geocerca) + gps + '</div>' +
-        '<div class="s">' + exEsc(recHora_(e.ini)) + (e.durSeg ? ' · ' + recDur_(e.durSeg) : ' · 1 punto') + ' · límite ' + e.maxOp + ' km/h</div></div>' +
-        '<div class="v"><b>' + e.velMax + ' km/h</b><span>+' + e.exc + ' sobre el límite</span></div></div>';
-    }).join('') + '</div>'
-    : '<div class="empty-msg" style="padding:24px;text-align:center;color:var(--ok-fg)">✓ Sin excesos: siempre en el límite o por debajo.</div>';
+// Conclusión automática.
+function recConclusion_(zonas) {
+  const d = recDet, r = d.resumen, ex = d.excesos || [];
+  const tipos = d.tipos || [];
+  const rural = tipos.filter(function(t) { return t.fuente === 'r'; })[0];
+  const partes = [];
+  partes.push('El móvil recorrió ' + recNum_(r.km) + ' km entre las ' + recHora_(r.primero) + ' y las ' + recHora_(r.ultimo) +
+    ' en ' + r.viajes + (r.viajes === 1 ? ' viaje' : ' viajes') + '.');
+  if (!ex.length) {
+    partes.push('<b>No superó el límite en ningún tramo medido</b> (máximo ' + r.velMax + ' km/h' + (r.velMaxLim != null ? ' con límite ' + r.velMaxLim : '') + ').');
+  } else {
+    const m = r.mayorExceso;
+    partes.push('Registró <b>' + ex.length + (ex.length === 1 ? ' pasada' : ' pasadas') + ' sobre el límite</b> (' + r.lecturasSobre + ' lecturas GPS)' +
+      (r.excesosGeo ? ', ' + r.excesosGeo + ' de ellas dentro de geocercas MLP' : ', ninguna dentro de geocercas MLP') + '.');
+    partes.push('La más alta fue <b>' + m.velMax + ' km/h con límite ' + m.lim + (m.lugar ? ' en ' + exEsc(m.lugar) : '') + '</b> (' + recHora_(m.ini) + ', ' + (m.sev === 'gravisima' ? 'gravísima' : m.sev) + ').');
+    const rep = zonas.filter(function(z) { return z.viajes.length > 1; });
+    if (rep.length) partes.push('Los excesos se repiten en los mismos puntos en distintos viajes: ' + rep.map(function(z) { return exEsc(z.nombre); }).join(', ') + '.');
+    if (ex.some(function(e) { return e.fuente === 'u'; })) partes.push('Los excesos en poblados fuera de las geocercas se midieron contra 50 km/h (estimado): conviene confirmar en terreno que tienen señal de límite urbano.');
+  }
+  if (rural && rural.lecturas && !rural.sobre) partes.push('En camino rural se mantuvo bajo el límite (máximo ' + rural.max + ' km/h con límite 100).');
+  if (r.cumplGeo != null) partes.push('Dentro de las geocercas MLP cumplió el ' + recNum_(r.cumplGeo) + ' % del tiempo.');
+  return partes.join(' ');
 }
 
-function recRenderGeo_() {
+function recHallazgos_(zonas) {
+  const d = recDet, r = d.resumen, ex = d.excesos || [], out = [];
+  zonas.filter(function(z) { return z.viajes.length > 1; }).forEach(function(z) {
+    out.push('<b>Exceso repetido en ' + exEsc(z.nombre) + ':</b> ' + z.excesos.length + ' pasadas en los viajes ' + z.viajes.join(' y ') +
+      ' (hasta ' + z.max + ' km/h con límite ' + z.lim + '). No es un descuido aislado: el conductor no reduce al pasar por ese tramo.');
+  });
+  (d.tipos || []).forEach(function(t) {
+    if (t.lecturas >= 10 && !t.sobre && t.fuente !== 'x') out.push('<b>Sin excesos en ' + exEsc(t.nombre.toLowerCase()) + (t.lim && t.fuente !== 'g' ? ' (' + t.lim + ' km/h)' : '') + ':</b> en ' + t.lecturas + ' lecturas la velocidad nunca pasó de ' + t.max + ' km/h.');
+  });
+  const geoExc = (d.geocercas || []).filter(function(g) { return g.excesos; });
+  if (geoExc.length) out.push('<b>Geocercas MLP con excesos:</b> ' + geoExc.map(function(g) { return exEsc(g.nombre) + ' (' + g.excesos + ', máx. ' + g.velMax + ' km/h)'; }).join('; ') + '. Estas son las que ve la mina.');
+  else if ((d.geocercas || []).length) out.push('<b>Geocercas MLP sin excesos:</b> pasó por ' + d.geocercas.length + ' geocercas y respetó el límite en todas.');
+  const sats = ex.filter(function(e) { return e.satsMin != null && e.satsMin < 6; });
+  if (sats.length) out.push('<b>Señal GPS débil:</b> ' + sats.length + ' pasada(s) con menos de 6 satélites; la velocidad puede no ser real, revisar antes de sancionar.');
+  if (r.segCerca > 120) out.push('<b>Cerca del límite:</b> ' + recDur_(r.segCerca) + ' en movimiento a 3 km/h o menos del límite.');
+  if (!out.length) out.push('Sin observaciones: el recorrido se mantuvo bajo el límite en todos los tramos.');
+  return out;
+}
+
+// Agrupa excesos cercanos (≤ 1 km) en zonas, para los mapas chicos.
+function recZonas_() {
+  const ex = recDet.excesos || [], zonas = [];
+  const dist = function(a, b) { const R = 6371000, x = (b.lng - a.lng) * Math.PI / 180 * Math.cos((a.lat + b.lat) * Math.PI / 360), y = (b.lat - a.lat) * Math.PI / 180; return Math.sqrt(x * x + y * y) * R; };
+  ex.forEach(function(e) {
+    const z = zonas.filter(function(z) { return z.excesos.some(function(o) { return dist(o, e) <= 1000; }); })[0];
+    if (z) z.excesos.push(e); else zonas.push({ excesos: [e] });
+  });
+  zonas.forEach(function(z) {
+    const lats = z.excesos.map(function(e) { return e.lat; }), lngs = z.excesos.map(function(e) { return e.lng; });
+    z.bounds = [[Math.min.apply(null, lats), Math.min.apply(null, lngs)], [Math.max.apply(null, lats), Math.max.apply(null, lngs)]];
+    const top = z.excesos.reduce(function(a, e) { return !a || e.exc > a.exc ? e : a; }, null);
+    z.max = top.velMax; z.lim = top.lim;
+    z.nombre = [top.via, top.lugar || top.geocerca].filter(Boolean).join(' · ') || 'Zona sin nombre';
+    z.viajes = z.excesos.map(function(e) { return e.viaje; }).filter(function(v, i, a) { return v && a.indexOf(v) === i; }).sort();
+    z.texto = z.nombre + '. ' + z.excesos.length + (z.excesos.length === 1 ? ' pasada' : ' pasadas') + ' (' + z.excesos.map(function(e) { return recHora_(e.ini); }).join(', ') + ')' +
+      ', hasta ' + z.max + ' km/h con límite ' + z.lim + (z.viajes.length > 1 ? '. Se repite en los viajes ' + z.viajes.join(' y ') + '.' : '.');
+  });
+  return zonas.sort(function(a, b) { return b.excesos.length - a.excesos.length || b.max - a.max; }).slice(0, 6);
+}
+
+function recViajesHtml_() {
+  const d = recDet, vs = d.viajes || [], ps = d.paradas || [];
+  if (!vs.length) return '<div class="empty-msg" style="color:var(--text-3)">No hubo desplazamientos de más de 500 m.</div>';
+  // Línea de tiempo: viaje · detención · viaje…
+  const items = vs.map(function(v) { return { t: v.tIni, html: '<span class="rec-tl-v">Viaje ' + v.n + ' · ' + recHora_(v.ini) + '–' + recHora_(v.fin) + '</span>' }; })
+    .concat(ps.map(function(p) { return { t: p.tIni, html: '<span class="rec-tl-p">Detenido ' + recDur_(p.durSeg) + (p.lugar ? ' en ' + exEsc(p.lugar) : '') + '</span>' }; }))
+    .sort(function(a, b) { return a.t - b.t; });
+  return '<div class="rec-tl">' + items.map(function(i) { return i.html; }).join('<span class="rec-tl-f">›</span>') + '</div>' +
+    '<div class="rec-viajes">' + vs.map(function(v) {
+      const sevs = ['gravisima', 'grave', 'leve'].filter(function(s) { return v[s]; }).map(function(s) { return recChipSev_(s, v[s] + ' ' + REC_SEV_CORTO[s].toLowerCase()); }).join(' ');
+      return '<div class="rec-viaje' + (v.n === recViajeSel ? ' sel' : '') + '" onclick="recSelViaje(' + v.n + ')">' +
+        '<div class="rec-mini" id="recViaje' + v.n + '"></div>' +
+        '<div class="rec-viaje-txt"><div class="rec-viaje-tit">Viaje ' + v.n + ' <small>' + recHora_(v.ini) + '–' + recHora_(v.fin) + '</small></div>' +
+        '<div class="rec-viaje-ruta">' + exEsc(v.desde || '—') + ' → ' + exEsc(v.hasta || '—') + '</div>' +
+        '<div class="rec-viaje-dat">' + recNum_(v.km) + ' km · ' + recDur_(v.segMov) + ' en movimiento · máx. ' + v.velMax + ' km/h</div>' +
+        '<div class="rec-viaje-dat">' + (sevs || '<span style="color:var(--ok-fg)">✓ Sin excesos</span>') + '</div></div></div>';
+    }).join('') + '</div>';
+}
+
+function recExcesosHtml_() {
+  const ex = recDet.excesos || [], iv = recDet.resumen.intervaloSeg || 20;
+  if (!ex.length) return '<div class="empty-msg" style="padding:16px;color:var(--ok-fg)">✓ Sin excesos: siempre en el límite o por debajo.</div>';
+  return '<div class="tabla-wrap"><table class="rec-t"><thead><tr><th>#</th><th>Hora</th><th>Viaje</th><th>Vía y sector</th><th class="n">Vel. máx.</th><th class="n">Límite</th><th>Severidad</th><th class="n">Lecturas</th><th class="n">Tiempo sobre el límite</th></tr></thead><tbody>' +
+    ex.map(function(e, i) {
+      const sector = [e.via, e.geocerca || e.lugar].filter(Boolean).join(' · ') || '—';
+      const gps = e.satsMin != null && e.satsMin < 6 ? ' <span title="Pocos satélites: la velocidad puede no ser real" style="color:var(--warn-fg)">⚠ GPS</span>' : '';
+      return '<tr class="' + (i === recExcSel ? 'sel' : '') + '" onclick="recSelExceso(' + i + ')"><td>' + (i + 1) + '</td>' +
+        '<td>' + recHora_(e.ini) + (e.durSeg >= 60 ? '–' + recHora_(e.fin) : '') + '</td><td>' + (e.viaje || '—') + '</td>' +
+        '<td>' + exEsc(sector) + gps + '<div class="rec-sub">' + exEsc(REC_FUENTE_TXT[e.fuente] || '') + '</div></td>' +
+        '<td class="n"><b style="color:' + (e.sev === 'leve' ? '#a16207' : REC_COL[e.sev]) + '">' + e.velMax + ' km/h</b></td>' +
+        '<td class="n">' + e.lim + ' km/h</td><td>' + recChipSev_(e.sev) + '</td><td class="n">' + e.lecturas + '</td>' +
+        '<td class="n">~' + recDur_(Math.max(e.durSeg, e.lecturas * iv)) + '</td></tr>';
+    }).join('') + '</tbody></table></div>' +
+    '<div class="rec-pie">Una pasada agrupa lecturas sobre el límite separadas por menos de 2 minutos. El tiempo es aproximado: el GPS registra un punto cada ' + iv + ' segundos.</div>';
+}
+
+function recTiposHtml_() {
+  const ts = recDet.tipos || [];
+  return '<div class="tabla-wrap"><table class="rec-t"><thead><tr><th>Tramo</th><th class="n">Límite</th><th class="n">Lecturas</th><th class="n">Sobre el límite</th><th class="n">Máxima</th></tr></thead><tbody>' +
+    ts.map(function(t) {
+      return '<tr><td>' + exEsc(t.nombre) + (t.fuente === 'u' ? ' <span class="rec-sub">(estimado)</span>' : '') + '</td><td class="n">' + (t.lim != null ? t.lim + ' km/h' : '—') + '</td>' +
+        '<td class="n">' + t.lecturas + '</td><td class="n"' + (t.sobre ? ' style="color:var(--danger-fg);font-weight:700"' : '') + '>' + t.sobre + '</td><td class="n">' + t.max + ' km/h</td></tr>';
+    }).join('') + '</tbody></table></div><div class="rec-pie">Lecturas en movimiento (sobre 3 km/h).</div>';
+}
+
+function recGeoHtml_() {
   const gs = recDet.geocercas || [];
-  document.getElementById('recGeo').innerHTML = gs.length ?
-    '<div class="tabla-wrap"><table class="mlp-tabla"><thead><tr><th>Geocerca</th><th>Zona</th><th>Límite</th><th class="n">Tiempo dentro</th><th class="n">Vel. prom.</th><th class="n">Vel. máx.</th><th>Cumplimiento</th><th class="n">Excesos</th></tr></thead><tbody>' +
+  return '<div class="tabla-wrap"><table class="rec-t"><thead><tr><th>Geocerca</th><th>Zona</th><th>Límite</th><th class="n">Tiempo dentro</th><th class="n">Vel. prom.</th><th class="n">Vel. máx.</th><th>Cumplimiento</th><th class="n">Excesos</th></tr></thead><tbody>' +
     gs.map(function(g) {
       const c = g.seg ? Math.round((g.seg - g.segExceso) / g.seg * 1000) / 10 : (g.excesos ? 0 : 100);
       return '<tr><td>' + exEsc(g.nombre) + '</td><td>' + exEsc(g.zona) + '</td>' +
         '<td><span class="mlp-lim" style="background:' + mlpColor_(g.lim) + '">' + g.lim + '</span></td>' +
         '<td class="n">' + recDur_(g.seg) + '</td><td class="n">' + g.velProm + ' km/h</td>' +
-        '<td class="n"' + (g.velMax > g.maxOp ? ' style="color:var(--danger-fg);font-weight:700"' : '') + '>' + g.velMax + ' km/h</td>' +
+        '<td class="n"' + (g.velMax > g.lim ? ' style="color:var(--danger-fg);font-weight:700"' : '') + '>' + g.velMax + ' km/h</td>' +
         '<td>' + recBarraCumpl_(c) + '</td><td class="n">' + (g.excesos ? '<b style="color:var(--danger-fg)">' + g.excesos + '</b>' : '0') + '</td></tr>';
-    }).join('') + '</tbody></table></div>'
-    : '<div class="empty-msg" style="color:var(--text-3);font-size:13px">El móvil no pasó por geocercas MLP este día.</div>';
+    }).join('') + '</tbody></table></div>';
 }
 
-// ── Mapa ──
-function recDestruirMapa_() {
+function recReglasHtml_(num) {
+  return '<div class="rec-sec"><h2>' + (num ? num + '. ' : '') + 'Reglas aplicadas</h2><div class="tabla-wrap"><table class="rec-t"><thead><tr><th>Situación</th><th>Límite usado</th><th>Base</th></tr></thead><tbody>' +
+    [['Dentro de una geocerca MLP', 'El de la geocerca', 'Geocercas de velocidad MLP (las mismas de las alertas de Orvis)'],
+     ['Calle o camino con límite señalizado en el mapa', 'Según señal', 'Etiqueta de velocidad en OpenStreetMap'],
+     ['Zona urbana (calle residencial o junto a un poblado)', '50 km/h', 'Ley de Tránsito, art. 145 (estimado: confirmar señal)'],
+     ['Pasaje o calle de convivencia', '30 km/h', 'Zona de tránsito calmado'],
+     ['Camino rural bidireccional', '100 km/h', 'Ley de Tránsito, art. 150'],
+     ['Autopista', '120 km/h', 'Ley de Tránsito, art. 150']].map(function(f) {
+      return '<tr><td>' + f[0] + '</td><td>' + f[1] + '</td><td>' + f[2] + '</td></tr>';
+    }).join('') + '</tbody></table></div>' +
+    '<div class="rec-pie">Severidad según la Ley de Tránsito: leve hasta 10 km/h sobre el límite; grave de 11 a 20 km/h; gravísima sobre 20 km/h. En MLP no hay tolerancia sobre el límite.</div></div>';
+}
+
+// ── Mapas ──
+function recDestruirMapas_() {
   if (recMapa) { recMapa.remove(); recMapa = null; recMarcaHover = null; }
+  recMinis.forEach(function(m) { try { m.remove(); } catch (e) {} });
+  recMinis = [];
 }
 
-function recRenderMapa_() {
-  recDestruirMapa_();
-  recMapa = L.map('recMapa', { minZoom: 6, maxZoom: 19, preferCanvas: true });
-  const gris = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri', maxNativeZoom: 16, maxZoom: 19 });
-  const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri', maxZoom: 19 });
-  gris.addTo(recMapa);
-  L.control.layers({ 'Mapa claro': gris, 'Satélite': sat }, null, { position: 'topright' }).addTo(recMapa);
-  recCapaGeo = L.layerGroup().addTo(recMapa);
-  recCapaTrack = L.layerGroup().addTo(recMapa);
-  recCapaPtos = L.layerGroup().addTo(recMapa);
-  recCapaExc = L.layerGroup().addTo(recMapa);
-
-  (recDet.geocercas || []).forEach(function(g) {
-    const col = mlpColor_(g.lim);
-    const capa = g.tipo === 'Tramo'
-      ? L.polyline(g.pts, { color: col, weight: 10, opacity: .25, interactive: true })
-      : L.polygon(g.pts, { color: col, weight: 1, opacity: .7, fillColor: col, fillOpacity: .12 });
-    capa.bindTooltip(exEsc(g.nombre + ' · límite ' + g.lim + ' km/h'), { sticky: true });
-    capa.addTo(recCapaGeo);
-  });
-  recDibujarTrack_();
-  recLeyenda_();
-  const pts = recDet.puntos.map(function(p) { return [p[1], p[2]]; });
-  recMapa.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 16 });
-  setTimeout(function() { if (recMapa) recMapa.invalidateSize(); }, 60);
+function recCapasBase_(mapa, conControl) {
+  const gris = L.layerGroup([
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri', maxNativeZoom: 16, maxZoom: 19 }),
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 16, maxZoom: 19 })
+  ]).addTo(mapa);
+  if (conControl) {
+    const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri', maxZoom: 19 });
+    L.control.layers({ 'Mapa claro': gris, 'Satélite': sat }, null, { position: 'topright' }).addTo(mapa);
+  }
 }
 
-function recDibujarTrack_() {
-  if (!recMapa) return;
-  recCapaTrack.clearLayers(); recCapaPtos.clearLayers(); recCapaExc.clearLayers();
-  const pts = recDet.puntos, geo = recDet.geoPorId;
-  const colorDe = function(p) { return recModoAct === 'vel' ? recColorVel_(p[3]) : REC_COL[recEstado_(p, geo)]; };
-  // Tramos continuos (sin cortes de señal) → casing blanco + tramos del mismo color unidos.
-  let tramo = [];
+function recDibujarTrack_(mapa, capaTrack, capaPtos, capaExc, pts, principal) {
+  capaTrack.clearLayers(); if (capaPtos) capaPtos.clearLayers(); if (capaExc) capaExc.clearLayers();
+  if (!pts.length) return;
+  const colorDe = function(p) { return principal && recModoAct === 'vel' ? recColorVel_(p[3]) : REC_COL[recSevPunto_(p)]; };
   const tramos = [];
+  let tramo = [];
   pts.forEach(function(p, i) {
     if (i && p[0] - pts[i - 1][0] > REC_GAP_SEG) { if (tramo.length > 1) tramos.push(tramo); tramo = []; }
     tramo.push(p);
   });
   if (tramo.length > 1) tramos.push(tramo);
+  // Halo de calor: puntos al 80 % del límite o más.
+  if (!principal || recModoAct === 'sev') pts.forEach(function(p) {
+    if (p[5] != null && p[3] >= 0.8 * p[5] && p[3] >= 10) {
+      const sev = recSevPunto_(p);
+      L.circleMarker([p[1], p[2]], { radius: principal ? 14 : 10, stroke: false, fillColor: sev === 'ok' ? '#f18a59' : REC_COL[sev], fillOpacity: sev === 'ok' ? .16 : .3, interactive: false }).addTo(capaTrack);
+    }
+  });
   tramos.forEach(function(t) {
-    L.polyline(t.map(function(p) { return [p[1], p[2]]; }), { color: '#fff', weight: 5, opacity: .8, interactive: false }).addTo(recCapaTrack);
+    L.polyline(t.map(function(p) { return [p[1], p[2]]; }), { color: '#fff', weight: principal ? 6 : 5, opacity: .85, interactive: false }).addTo(capaTrack);
   });
   tramos.forEach(function(t) {
     let run = [[t[0][1], t[0][2]]], col = colorDe(t[0]);
@@ -2576,32 +2725,83 @@ function recDibujarTrack_() {
       run.push([t[i][1], t[i][2]]);
       const c = colorDe(t[i]);
       if (c !== col || i === t.length - 1) {
-        L.polyline(run, { color: col, weight: 3, opacity: .75, lineCap: 'round', interactive: false }).addTo(recCapaTrack);
+        L.polyline(run, { color: col, weight: principal ? 3.5 : 3, opacity: .95, lineCap: 'round', interactive: false }).addTo(capaTrack);
         run = [[t[i][1], t[i][2]]]; col = c;
       }
     }
   });
-  // Cada posición real que mandó el GPS: las líneas solo unen puntos (pueden cortar curvas).
-  pts.forEach(function(p) {
-    const est = recEstado_(p, geo), g = p[4] && geo[p[4]];
-    L.circleMarker([p[1], p[2]], { radius: est === 'exceso' ? 5 : 4, color: '#fff', weight: 1.5, fillColor: colorDe(p), fillOpacity: 1 })
-      .bindTooltip(recHoraT_(p[0]) + ' · ' + p[3] + ' km/h' + (g ? ' · límite ' + g.maxOp + ' (' + exEsc(g.nombre) + ')' : ' · fuera de geocercas MLP'))
-      .addTo(recCapaPtos);
+  if (principal && capaPtos) {
+    const geo = recDet.geoPorId;
+    pts.forEach(function(p) {
+      const g = p[4] && geo[p[4]];
+      L.circleMarker([p[1], p[2]], { radius: 3, color: '#fff', weight: 1, fillColor: colorDe(p), fillOpacity: 1 })
+        .bindTooltip(recHoraT_(p[0], true) + ' · ' + p[3] + ' km/h' + (p[5] != null ? ' · límite ' + p[5] + ' (' + (g ? exEsc(g.nombre) : REC_FUENTE_TXT[p[6]] || '') + ')' : ' · sin límite identificado'))
+        .addTo(capaPtos);
+    });
+    const a = pts[0], z = pts[pts.length - 1];
+    L.circleMarker([a[1], a[2]], { radius: 7, color: '#fff', weight: 2, fillColor: '#1a1a1a', fillOpacity: 1 }).bindTooltip('Inicio · ' + recHoraT_(a[0])).addTo(capaPtos);
+    L.circleMarker([z[1], z[2]], { radius: 7, color: '#1a1a1a', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip('Última posición · ' + recHoraT_(z[0])).addTo(capaPtos);
+    (recDet.excesos || []).forEach(function(e, i) {
+      const m = L.circleMarker([e.lat, e.lng], { radius: i === recExcSel ? 10 : 7, color: i === recExcSel ? '#1a1a1a' : '#fff', weight: 2, fillColor: REC_COL[e.sev], fillOpacity: 1 }).addTo(capaExc);
+      m.bindTooltip(exEsc(recHora_(e.ini) + ' · ' + e.velMax + ' km/h con límite ' + e.lim + ' (+' + e.exc + ', ' + (REC_SEV_CORTO[e.sev] || '') + ') · ' + ([e.via, e.geocerca || e.lugar].filter(Boolean).join(' · '))));
+      m.on('click', function() { recSelExceso(i); });
+    });
+  }
+}
+
+function recRenderMapa_() {
+  recMapa = L.map('recMapa', { minZoom: 6, maxZoom: 19, preferCanvas: true });
+  recCapasBase_(recMapa, true);
+  recCapaGeo = L.layerGroup().addTo(recMapa);
+  recCapaTrack = L.layerGroup().addTo(recMapa);
+  recCapaPtos = L.layerGroup().addTo(recMapa);
+  recCapaExc = L.layerGroup().addTo(recMapa);
+  (recDet.geocercas || []).forEach(function(g) {
+    const col = mlpColor_(g.lim);
+    const capa = g.tipo === 'Tramo'
+      ? L.polyline(g.pts, { color: col, weight: 10, opacity: .2 })
+      : L.polygon(g.pts, { color: col, weight: 1, opacity: .6, fillColor: col, fillOpacity: .08 });
+    capa.bindTooltip(exEsc(g.nombre + ' · límite ' + g.lim + ' km/h'), { sticky: true });
+    capa.addTo(recCapaGeo);
   });
-  // Inicio y fin del día.
-  const a = pts[0], z = pts[pts.length - 1];
-  L.circleMarker([a[1], a[2]], { radius: 7, color: '#fff', weight: 2, fillColor: '#1a1a1a', fillOpacity: 1 })
-    .bindTooltip('Primera posición · ' + recHoraT_(a[0])).addTo(recCapaTrack);
-  L.circleMarker([z[1], z[2]], { radius: 7, color: '#1a1a1a', weight: 3, fillColor: '#fff', fillOpacity: 1 })
-    .bindTooltip('Última posición · ' + recHoraT_(z[0])).addTo(recCapaTrack);
-  // Excesos.
-  (recDet.excesos || []).forEach(function(e, i) {
-    const m = L.circleMarker([e.lat, e.lng], {
-      radius: i === recExcSel ? 11 : 8, color: '#fff', weight: 2,
-      fillColor: i === recExcSel ? '#1a1a1a' : REC_COL.exceso, fillOpacity: 1
-    }).addTo(recCapaExc);
-    m.bindTooltip(exEsc(recHora_(e.ini) + ' · ' + e.velMax + ' km/h en zona ' + e.maxOp + ' (+' + e.exc + ') · ' + e.geocerca));
-    m.on('click', function() { recSelExceso(i); });
+  recDibujarTrack_(recMapa, recCapaTrack, recCapaPtos, recCapaExc, recDet.puntos, true);
+  recLeyenda_();
+  recMapa.fitBounds(L.latLngBounds(recDet.puntos.map(function(p) { return [p[1], p[2]]; })), { padding: [24, 24], maxZoom: 16 });
+  setTimeout(function() { if (recMapa) recMapa.invalidateSize(); }, 60);
+}
+
+// Mapa chico, sin controles (viajes y zonas con excesos).
+function recMiniMapa_(id, bounds, excesos, zoomMax, pts) {
+  const el = document.getElementById(id);
+  if (!el) return null;
+  const m = L.map(el, { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false,
+    boxZoom: false, keyboard: false, touchZoom: false, preferCanvas: true });
+  recCapasBase_(m, false);
+  const capa = L.layerGroup().addTo(m);
+  let usar = pts;
+  if (!usar) { // zona: el tramo del recorrido que cruza el recuadro (con margen)
+    const b0 = L.latLngBounds(bounds), c = b0.getCenter(), mg = 0.006;
+    const b = b0.pad(0.6).extend([c.lat - mg, c.lng - mg]).extend([c.lat + mg, c.lng + mg]);
+    usar = recDet.puntos.filter(function(p) { return b.contains([p[1], p[2]]); });
+  }
+  recDibujarTrack_(m, capa, null, null, usar, false);
+  (excesos || []).forEach(function(e) {
+    L.circleMarker([e.lat, e.lng], { radius: 6, color: '#fff', weight: 2, fillColor: REC_COL[e.sev], fillOpacity: 1 }).addTo(capa);
+  });
+  const lb = L.latLngBounds(bounds);
+  if (lb.getNorthEast().distanceTo(lb.getSouthWest()) < 150) m.setView(lb.getCenter(), zoomMax || 15);
+  else m.fitBounds(lb, { padding: [22, 22], maxZoom: zoomMax || 15 });
+  recMinis.push(m);
+  setTimeout(function() { m.invalidateSize(); }, 80);
+  return m;
+}
+
+function recRenderViajesMinis_() {
+  (recDet.viajes || []).forEach(function(v) {
+    const pts = recDet.puntos.filter(function(p) { return p[0] >= v.tIni && p[0] <= v.tFin; });
+    if (pts.length < 2) return;
+    const exs = (recDet.excesos || []).filter(function(e) { return e.viaje === v.n; });
+    recMiniMapa_('recViaje' + v.n, pts.map(function(p) { return [p[1], p[2]]; }), exs, 15, pts);
   });
 }
 
@@ -2614,8 +2814,8 @@ function recLeyenda_() {
       return '<span><i style="background:' + r[1] + '"></i>' + (sig ? r[0] + '–' + sig[0] : r[0] + '+') + ' km/h</span>';
     }).join('') + '<span style="margin-left:auto">● exceso</span>';
   } else {
-    el.innerHTML = ['ok', 'cerca', 'exceso', 'fuera'].map(function(k) {
-      return '<span><i style="background:' + REC_COL[k] + '"></i>' + REC_EST_TXT[k] + '</span>';
+    el.innerHTML = ['ok', 'leve', 'grave', 'gravisima', 'x'].map(function(k) {
+      return '<span><i style="background:' + REC_COL[k] + '"></i>' + REC_SEV_TXT[k] + '</span>';
     }).join('') + '<span style="margin-left:auto">• posición GPS · ● exceso · ◉ inicio / fin</span>';
   }
 }
@@ -2623,9 +2823,22 @@ function recLeyenda_() {
 function recSelExceso(i) {
   recExcSel = i;
   const e = (recDet.excesos || [])[i];
-  recRenderExcesos_();
-  recDibujarTrack_();
-  if (e && recMapa) recMapa.setView([e.lat, e.lng], Math.max(recMapa.getZoom(), 15));
+  document.querySelectorAll('#recCuerpo .rec-t tbody tr').forEach(function(tr) { tr.classList.remove('sel'); });
+  recDibujarTrack_(recMapa, recCapaTrack, recCapaPtos, recCapaExc, recDet.puntos, true);
+  if (e && recMapa) {
+    recMapa.setView([e.lat, e.lng], Math.max(recMapa.getZoom(), 15));
+    document.getElementById('recMapa').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+
+function recSelViaje(n) {
+  recViajeSel = recViajeSel === n ? 0 : n;
+  document.querySelectorAll('.rec-viaje').forEach(function(c, i) { c.classList.toggle('sel', i + 1 === recViajeSel); });
+  const v = (recDet.viajes || [])[n - 1];
+  if (!recMapa || !v) return;
+  const pts = recViajeSel ? recDet.puntos.filter(function(p) { return p[0] >= v.tIni && p[0] <= v.tFin; }) : recDet.puntos;
+  recMapa.fitBounds(L.latLngBounds(pts.map(function(p) { return [p[1], p[2]]; })), { padding: [24, 24], maxZoom: 16 });
+  document.getElementById('recMapa').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 // ── Perfil de velocidad (SVG) ──
@@ -2633,43 +2846,46 @@ function recDibujarPerfil_() {
   const cont = document.getElementById('recPerfil');
   if (!cont || !recDet) return;
   const pts = recDet.puntos, geo = recDet.geoPorId;
-  const W = Math.max(320, cont.clientWidth || 800), H = 230, ml = 40, mr = 12, mt = 10, mb = 26;
+  const W = Math.max(320, cont.clientWidth || 800), H = 240, ml = 40, mr = 12, mt = 12, mb = 26;
   const t0 = pts[0][0], t1 = Math.max(pts[pts.length - 1][0], t0 + 60);
   let vMax = 0;
-  pts.forEach(function(p) { vMax = Math.max(vMax, p[3], p[4] && geo[p[4]] ? geo[p[4]].maxOp : 0); });
+  pts.forEach(function(p) { vMax = Math.max(vMax, p[3], p[5] || 0); });
   vMax = Math.ceil((vMax + 5) / 20) * 20;
   const X = function(t) { return ml + (t - t0) / (t1 - t0) * (W - ml - mr); };
   const Y = function(v) { return mt + (1 - v / vMax) * (H - mt - mb); };
-  let svg = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Velocidad del móvil durante el día comparada con el límite de cada geocerca">';
+  let svg = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Velocidad del móvil durante el día comparada con el límite de cada tramo">';
+  // Detenciones (bandas).
+  (recDet.paradas || []).forEach(function(p) {
+    const x0 = X(Math.max(p.tIni, t0)), x1 = X(Math.min(p.tFin, t1));
+    if (x1 - x0 < 2) return;
+    svg += '<rect x="' + x0 + '" y="' + mt + '" width="' + (x1 - x0) + '" height="' + (H - mt - mb) + '" fill="var(--surface-2)"/>';
+    if (x1 - x0 > 90) svg += '<text x="' + ((x0 + x1) / 2) + '" y="' + (mt + 16) + '" text-anchor="middle" font-size="11" fill="var(--text-3)">Detenido' + (p.lugar ? ' en ' + exEsc(p.lugar) : '') + '</text>' +
+      '<text x="' + ((x0 + x1) / 2) + '" y="' + (mt + 30) + '" text-anchor="middle" font-size="11" fill="var(--text-3)">' + recHora_(p.ini) + '–' + recHora_(p.fin) + '</text>';
+  });
   for (let v = 0; v <= vMax; v += 20) {
     svg += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="var(--border)" stroke-width="1"/>' +
       '<text x="' + (ml - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end" font-size="11" fill="var(--text-3)">' + v + '</text>';
   }
-  // Marcas de hora.
-  const paso = (t1 - t0) > 6 * 3600 ? 7200 : (t1 - t0) > 2 * 3600 ? 3600 : 1800;
-  const off = -3 * 3600; // aproximación para redondear la hora local (solo posiciona las marcas)
+  const paso = (t1 - t0) > 6 * 3600 ? 3600 : (t1 - t0) > 2 * 3600 ? 1800 : 900;
+  const off = -3 * 3600;
   for (let t = Math.ceil((t0 + off) / paso) * paso - off; t <= t1; t += paso) {
     svg += '<line x1="' + X(t) + '" x2="' + X(t) + '" y1="' + (H - mb) + '" y2="' + (H - mb + 4) + '" stroke="var(--text-3)"/>' +
-      '<text x="' + X(t) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="var(--text-3)">' + recHoraT_(t).slice(0, 5) + '</text>';
+      '<text x="' + X(t) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="var(--text-3)">' + recHoraT_(t) + '</text>';
   }
   svg += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="var(--text-3)" stroke-width="1"/>';
-  // Límite de la geocerca: escalones mientras está dentro de una.
-  let dMax = '', dVel = '', dExc = '';
+  let dLim = '', dVel = '', dots = '';
   pts.forEach(function(p, i) {
     const prev = pts[i - 1], corte = !prev || p[0] - prev[0] > REC_GAP_SEG;
-    const g = p[4] && geo[p[4]], gp = prev && prev[4] && geo[prev[4]];
-    if (g) {
-      const nuevo = corte || !gp || gp.maxOp !== g.maxOp;
-      dMax += (nuevo ? 'M' : 'L') + X(nuevo ? p[0] : prev[0]).toFixed(1) + ' ' + Y(g.maxOp).toFixed(1) + (nuevo ? '' : ' L' + X(p[0]).toFixed(1) + ' ' + Y(g.maxOp).toFixed(1));
+    if (p[5] != null) { // escalones: el límite cambia en el punto donde cambia el tramo
+      if (corte || prev[5] == null) dLim += 'M' + X(p[0]).toFixed(1) + ' ' + Y(p[5]).toFixed(1);
+      else dLim += 'L' + X(p[0]).toFixed(1) + ' ' + Y(prev[5]).toFixed(1) + ' L' + X(p[0]).toFixed(1) + ' ' + Y(p[5]).toFixed(1);
     }
     dVel += (corte ? 'M' : 'L') + X(p[0]).toFixed(1) + ' ' + Y(p[3]).toFixed(1);
-    if (!corte && (recEstado_(p, geo) === 'exceso' || recEstado_(prev, geo) === 'exceso')) {
-      dExc += 'M' + X(prev[0]).toFixed(1) + ' ' + Y(prev[3]).toFixed(1) + 'L' + X(p[0]).toFixed(1) + ' ' + Y(p[3]).toFixed(1);
-    }
+    const sev = recSevPunto_(p);
+    if (sev !== 'ok' && sev !== 'x') dots += '<circle cx="' + X(p[0]).toFixed(1) + '" cy="' + Y(p[3]).toFixed(1) + '" r="3.5" fill="' + REC_COL[sev] + '" stroke="var(--surface)" stroke-width="1.5"/>';
   });
-  svg += '<path d="' + dMax + '" fill="none" stroke="var(--text-2)" stroke-width="1.5" stroke-dasharray="5 3"/>' +
-    '<path d="' + dVel + '" fill="none" stroke="#2370cd" stroke-width="1.5" stroke-linejoin="round"/>' +
-    '<path d="' + dExc + '" fill="none" stroke="' + REC_COL.exceso + '" stroke-width="3" stroke-linecap="round"/>' +
+  svg += '<path d="' + dVel + '" fill="none" stroke="#9bbfe6" stroke-width="1.2" stroke-linejoin="round"/>' +
+    '<path d="' + dLim + '" fill="none" stroke="#3f4346" stroke-width="1.6"/>' + dots +
     '<line id="recCruz" x1="0" x2="0" y1="' + mt + '" y2="' + (H - mb) + '" stroke="var(--text-2)" stroke-width="1" style="display:none"/>' +
     '<circle id="recCruzPto" r="4.5" fill="#2370cd" stroke="var(--surface)" stroke-width="2" style="display:none"/>' +
     '<rect x="' + ml + '" y="' + mt + '" width="' + (W - ml - mr) + '" height="' + (H - mt - mb) + '" fill="transparent" id="recPerfilHit"/>' +
@@ -2684,15 +2900,14 @@ function recDibujarPerfil_() {
     let lo = 0, hi = pts.length - 1;
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m][0] < t) lo = m; else hi = m; }
     const p = Math.abs(pts[lo][0] - t) < Math.abs(pts[hi][0] - t) ? pts[lo] : pts[hi];
-    const g = p[4] && geo[p[4]], est = recEstado_(p, geo);
+    const g = p[4] && geo[p[4]], sev = recSevPunto_(p);
     const cruz = document.getElementById('recCruz'), pto = document.getElementById('recCruzPto'), tip = document.getElementById('recTip');
     cruz.setAttribute('x1', X(p[0])); cruz.setAttribute('x2', X(p[0])); cruz.style.display = '';
     pto.setAttribute('cx', X(p[0])); pto.setAttribute('cy', Y(p[3])); pto.style.display = '';
-    tip.innerHTML = '<b>' + recHoraT_(p[0]) + '</b> · ' + p[3] + ' km/h<br>' +
-      (g ? exEsc(g.nombre) + '<br>límite ' + g.maxOp + ' km/h · <span style="color:' + (est === 'exceso' ? 'var(--danger-fg)' : 'inherit') + '">' + REC_EST_TXT[est] + '</span>' : 'Fuera de geocercas MLP');
+    tip.innerHTML = '<b>' + recHoraT_(p[0], true) + '</b> · ' + p[3] + ' km/h<br>' +
+      (p[5] != null ? 'Límite ' + p[5] + ' km/h · ' + exEsc(g ? g.nombre : REC_FUENTE_TXT[p[6]] || '') + '<br><span style="color:' + (sev === 'ok' ? 'var(--ok-fg)' : 'var(--danger-fg)') + '">' + REC_SEV_TXT[sev] + '</span>' : 'Sin límite identificado');
     tip.style.display = '';
-    const left = Math.min(X(p[0]) + 12, W - tip.offsetWidth - 4);
-    tip.style.left = Math.max(0, left) + 'px';
+    tip.style.left = Math.max(0, Math.min(X(p[0]) + 12, W - tip.offsetWidth - 4)) + 'px';
     if (recMapa) {
       if (!recMarcaHover) recMarcaHover = L.circleMarker([p[1], p[2]], { radius: 9, color: '#1a1a1a', weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(recMapa);
       else recMarcaHover.setLatLng([p[1], p[2]]);
@@ -2718,9 +2933,10 @@ function recImprimir() {
   const c = recDet && document.getElementById('recPerfil');
   if (c) { c.style.width = '700px'; recDibujarPerfil_(); }
   if (recMapa) recMapa.invalidateSize();
+  recMinis.forEach(function(m) { m.invalidateSize(); });
   setTimeout(function() {
     try { window.print(); } catch (e) { alert('No se pudo abrir la impresión. Usa Ctrl+P.'); }
-  }, 600);
+  }, 900);
 }
 window.addEventListener('afterprint', function() {
   if (!document.body.classList.contains('rec-imprimiendo')) return;
@@ -2728,6 +2944,7 @@ window.addEventListener('afterprint', function() {
   const c = document.getElementById('recPerfil');
   if (c) { c.style.width = ''; recDibujarPerfil_(); }
   if (recMapa) recMapa.invalidateSize();
+  recMinis.forEach(function(m) { m.invalidateSize(); });
 });
 
 // ============================================================================
